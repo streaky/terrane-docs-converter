@@ -1,0 +1,64 @@
+namespace docs-converter
+
+from /core/collections import list
+from /core/testing import assert, assert-equal-string, deny, test-failure
+
+function test-template-replaces-every-named-slot none throws test-failure;
+    slots list of template-slot = list; (instance template-slot; 'name', 'Terrane')
+    slots.append; (instance template-slot; 'kind', 'manual')
+    rendered = render-template; '{{name}} {{kind}} for {{name}}', slots
+    assert-equal-string; rendered, 'Terrane manual for Terrane'
+    return none
+
+function test-validator-rejects-duplicate-record-identities none throws test-failure;
+    document = instance semantic-document; 'Manual', '', 'reference', ''
+    first = instance semantic-record; 'same', 'topic', 'First', '', ''
+    second = instance semantic-record; 'same', 'topic', 'Second', '', ''
+    records list of semantic-record = list; first
+    records.append; second
+    document.records = records
+    validator = instance semantic-validator;
+    result = validator.validate; ref document
+    deny; result.valid
+    assert-equal-string; result.messages[0], 'duplicate record id: same'
+    return none
+
+function test-markdown-renderer-preserves-example-contract none throws test-failure;
+    document = instance semantic-document; 'Guide', 'guide', 'book', ''
+    record = instance semantic-record; 'chapter.one', 'chapter', 'First', 'Summary.', '1'
+    section = instance semantic-section; 'run', 'Run it', 1
+    blocks list of semantic-block = list; (instance semantic-block; 'example', 'example.one', '', 'terrane', '', 'print; \'hello\'', 'hello')
+    section.blocks = blocks
+    sections list of semantic-section = list; section
+    record.sections = sections
+    records list of semantic-record = list; record
+    document.records = records
+    renderer = instance markdown-renderer; (instance plain-example-highlighter;)
+    result = renderer.render; ref document
+    deny; result.failed
+    assert; (result.content.contains.start; '# Guide\n\n## 1. First')
+    assert; (result.content.contains.end; '```text\nhello\n```\n\n')
+    return none
+
+function test-html-renderer-preserves-semantic-structure none throws test-failure;
+    document = instance semantic-document; 'Guide', 'guide', 'book', ''
+    record = instance semantic-record; 'chapter.one', 'chapter', 'First', 'Summary.', '1'
+    section = instance semantic-section; 'run', 'Run it', 1
+    example = instance semantic-block; 'example', 'example.one', '', 'terrane', '', 'print; \'hello\'', 'hello'
+    example.since = '0.1'
+    evidence list of string = list; 'example-contract'
+    example.evidence = evidence
+    blocks list of semantic-block = list; example
+    section.blocks = blocks
+    sections list of semantic-section = list; section
+    record.sections = sections
+    records list of semantic-record = list; record
+    document.records = records
+    renderer = instance html-renderer; (instance plain-example-highlighter;)
+    result = renderer.render; ref document
+    deny; result.failed
+    assert; (result.content.contains; '<article id="chapter.one" data-kind="chapter" data-number="1">')
+    assert; (result.content.contains; '<section id="run">')
+    assert; (result.content.contains; '<figure id="example.one" data-since="0.1" class="block example" data-kind="example">')
+    assert; (result.content.contains; '<a href="#example-contract">example-contract</a>')
+    return none
