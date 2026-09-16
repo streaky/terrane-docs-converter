@@ -6,7 +6,7 @@ This file records gaps exposed by implementing the documentation converter as a 
 
 ### Associated constructors returning `Self`
 
-The projected `markdown` 1.0.0 crate exposes `Options` and `to_html_with_options`, but `Options::gfm()` is rejected with T0105 (`receiver type used outside receiver position`). The GFM option is necessary for the manual's table blocks. The converter therefore uses the narrow `terrane-markdown-html` adapter, whose only operation accepts Markdown text and returns GFM HTML.
+The projected `markdown` 1.0.0 crate exposes `Options` and `to_html_with_options`, but `Options::gfm()` is rejected with T0105 (`receiver type used outside receiver position`). The GFM option is necessary for the manual's table blocks. The converter therefore uses the narrow `markdown_to_html` operation from the central `terrane-integration-adapters` package's `docs-rendering` feature.
 
 A general projection fix should allow a static associated constructor returning its receiver type when that type is already projectable. Once that works, remove the adapter and call `Options::gfm()` plus `to_html_with_options` directly from Terrane.
 
@@ -14,7 +14,7 @@ A general projection fix should allow a static associated constructor returning 
 
 Directly projecting `pdf_oxide` 0.3.78 pulls the complete public method graph of `Pdf` and related editor/layout types. That graph creates cycles among `/deps/pdf-oxide`, `/api`, `/extractors`, `/layout`, `/annotations`, and `/page`, and projection rejects it before the application can import only the needed operations. In addition, `Pdf::save` is generic over `AsRef<Path>` and is not projectable.
 
-The converter therefore uses the narrow `terrane-pdf-html` adapter. It accepts an HTML string and returns PDF bytes while keeping the upstream `pdf_oxide` type graph behind the package boundary. A general fix should make projection demand-driven at member granularity or admit safe strongly connected projected module groups. A concrete-path or bytes-saving operation must also remain available without exposing an unbounded generic path parameter. Remove the adapter when those conditions hold.
+The converter therefore uses the narrow `html_to_pdf_bytes` operation from the central `terrane-integration-adapters` package's `docs-rendering` feature. It accepts an HTML string and returns PDF bytes while keeping the upstream `pdf_oxide` type graph behind the package boundary. A general fix should make projection demand-driven at member granularity or admit safe strongly connected projected module groups. A concrete-path or bytes-saving operation must also remain available without exposing an unbounded generic path parameter. Remove the adapter operation and registry entry when those conditions hold.
 
 ### Multi-target library crates
 

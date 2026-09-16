@@ -1,6 +1,6 @@
 namespace docs-converter
 
-from /deps/terrane-markdown-html import markdown_to_html
+from /deps/terrane-integration-adapters/docs-rendering import markdown_to_html
 from /core/collections import list
 from /core/documents import make-document-string
 from /core/documents/json import canonical-json

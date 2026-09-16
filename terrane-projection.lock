@@ -2,22 +2,16 @@
   "format": 3,
   "dependencies": [
     {
-      "name": "terrane-markdown-html",
+      "name": "terrane-integration-adapters",
       "version": "0.1.0",
       "members": [
         [
-          "/deps/terrane-markdown-html",
-          "markdown_to_html"
-        ]
-      ]
-    },
-    {
-      "name": "terrane-pdf-html",
-      "version": "0.1.0",
-      "members": [
-        [
-          "/deps/terrane-pdf-html",
+          "/deps/terrane-integration-adapters/docs-rendering",
           "html_to_pdf_bytes"
+        ],
+        [
+          "/deps/terrane-integration-adapters/docs-rendering",
+          "markdown_to_html"
         ]
       ]
     },
@@ -241,11 +235,11 @@
     }
   ],
   "removed": [],
-  "cache_identity": "1aff4133cd471770caf5ca419695c71c0fb8b92baaf7fe0d05e331ee46a3ceb9",
+  "cache_identity": "b864bcd9be2eab2fc72e8c037d3612261395843004a85f8a253a8a02ea48611d",
   "source": "Local",
   "rustdoc_format": 57,
   "projection_schema": "45",
-  "content_hash": "75374d201f14591fe9f017a6b875f712609aa4099f2d739799445fd24a9fcfc0",
+  "content_hash": "5f9b8891b0697f3270adfa2e1eba244ef30fd981a193fdd4f20a4c0b75a97d73",
   "resolution": {
     "outcome": "LocalRustdoc",
     "events": [

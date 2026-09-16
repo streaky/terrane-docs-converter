@@ -38,4 +38,4 @@ The application boundary is deliberately small:
 - `output-sink` owns textual delivery.
 - `example-highlighter` leaves syntax highlighting replaceable without coupling it to document loading.
 
-Reusable bounded UTF-8 I/O and named-slot template classes live beside the semantic model. Narrow projected Rust adapters expose GFM fragment rendering and HTML-to-PDF conversion; the reasons those adapters are still needed are tracked in `docs/dump/tracking.md`.
+Reusable bounded UTF-8 I/O and named-slot template classes live beside the semantic model. The central `terrane-integration-adapters` package exposes GFM fragment rendering and HTML-to-PDF conversion behind its `docs-rendering` feature; the reasons those narrow bridges are still needed are tracked in `docs/dump/tracking.md`.

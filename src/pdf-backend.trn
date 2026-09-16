@@ -1,6 +1,6 @@
 namespace docs-converter
 
-from /deps/terrane-pdf-html import html_to_pdf_bytes
+from /deps/terrane-integration-adapters/docs-rendering import html_to_pdf_bytes
 from /core/errors import dependency-error
 
 public class pdf-oxide-backend implements pdf-backend

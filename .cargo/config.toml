@@ -1,3 +1,2 @@
 [patch.crates-io]
-terrane-pdf-html = { path = "adapters/terrane-pdf-html" }
-terrane-markdown-html = { path = "adapters/terrane-markdown-html" }
+terrane-integration-adapters = { path = "../../crates/terrane-integration-adapters" }
