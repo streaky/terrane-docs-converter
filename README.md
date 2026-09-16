@@ -1,2 +1,2 @@
 # terrane-docs-converter
-Converter for the Terrane documentation IR to readable formats, build on SOLID.
+Converter for the Terrane documentation IR to readable formats, built on SOLID principles.
