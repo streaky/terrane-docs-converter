@@ -1,0 +1,117 @@
+namespace docs-converter
+
+from /core/collections import list
+
+public class semantic-block
+    kind string = 'markdown'
+    id string = ''
+    title string = ''
+    language string = ''
+    body string = ''
+    source string = ''
+    response string = ''
+    since string = ''
+    evidence list of string = list; ''
+    ir-json string = 'null'
+
+    function construct; kind string, id string, title string, language string, body string, source string, response string
+        this.kind = kind
+        this.id = id
+        this.title = title
+        this.language = language
+        this.body = body
+        this.source = source
+        this.response = response
+        this.evidence.clear;
+
+public class semantic-section
+    id string = ''
+    title string = ''
+    depth int = 1
+    blocks list of semantic-block = list; (instance semantic-block; 'markdown', '', '', '', '', '', '')
+    ir-json string = 'null'
+
+    function construct; id string, title string, depth int
+        this.id = id
+        this.title = title
+        this.depth = depth
+        this.blocks.clear;
+
+public class semantic-record
+    id string = ''
+    kind string = 'topic'
+    title string = ''
+    summary string = ''
+    number string = ''
+    blocks list of semantic-block = list; (instance semantic-block; 'markdown', '', '', '', '', '', '')
+    sections list of semantic-section = list; (instance semantic-section; '', '', 1)
+    related list of string = list; ''
+    ir-json string = 'null'
+
+    function construct; id string, kind string, title string, summary string, number string
+        this.id = id
+        this.kind = kind
+        this.title = title
+        this.summary = summary
+        this.number = number
+        this.blocks.clear;
+        this.sections.clear;
+        this.related.clear;
+
+public class semantic-document
+    format int = 1
+    title string = ''
+    publication-id string = ''
+    publication-kind string = 'reference'
+    landing string = ''
+    records list of semantic-record = list; (instance semantic-record; '', 'topic', '', '', '')
+
+    function construct; title string, publication-id string, publication-kind string, landing string
+        this.title = title
+        this.publication-id = publication-id
+        this.publication-kind = publication-kind
+        this.landing = landing
+        this.records.clear;
+
+public class load-result
+    failed bool = false
+    message string = ''
+    document semantic-document = instance semantic-document; '', '', 'reference', ''
+
+public class validation-result
+    valid bool = true
+    messages list of string = list; ''
+
+    function construct;
+        this.messages.clear;
+
+    mutable function reject; message string
+        this.valid = false
+        this.messages.append; message
+
+public class render-result
+    failed bool = false
+    message string = ''
+    content string = ''
+
+public class sink-result
+    failed bool = false
+    message string = ''
+
+public interface documentation-source
+    function load load-result; root string, selected-record string|none
+
+public interface document-validator
+    function validate validation-result; document ref semantic-document
+
+public interface document-renderer
+    function render render-result; document ref semantic-document
+
+public interface output-sink
+    mutable function write sink-result; output string, content string
+
+public interface pdf-backend
+    function write-pdf sink-result; document ref semantic-document, output string
+
+public interface example-highlighter
+    function highlight string; language string, source string

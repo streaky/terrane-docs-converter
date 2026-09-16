@@ -1,0 +1,269 @@
+{
+  "format": 3,
+  "dependencies": [
+    {
+      "name": "terrane-markdown-html",
+      "version": "0.1.0",
+      "members": [
+        [
+          "/deps/terrane-markdown-html",
+          "markdown_to_html"
+        ]
+      ]
+    },
+    {
+      "name": "terrane-pdf-html",
+      "version": "0.1.0",
+      "members": [
+        [
+          "/deps/terrane-pdf-html",
+          "html_to_pdf_bytes"
+        ]
+      ]
+    },
+    {
+      "name": "tokio",
+      "version": "1.47.1",
+      "members": [
+        [
+          "/deps/tokio/net/addr/sealed",
+          "Internal"
+        ],
+        [
+          "/deps/tokio/runtime",
+          "Builder"
+        ],
+        [
+          "/deps/tokio/runtime",
+          "Builder.build"
+        ],
+        [
+          "/deps/tokio/runtime",
+          "Builder::new_current_thread"
+        ],
+        [
+          "/deps/tokio/runtime",
+          "Builder::new_multi_thread"
+        ],
+        [
+          "/deps/tokio/runtime",
+          "Handle"
+        ],
+        [
+          "/deps/tokio/runtime",
+          "Handle.enter"
+        ],
+        [
+          "/deps/tokio/runtime",
+          "Handle.metrics"
+        ],
+        [
+          "/deps/tokio/runtime",
+          "Handle.runtime_flavor"
+        ],
+        [
+          "/deps/tokio/runtime",
+          "Runtime"
+        ],
+        [
+          "/deps/tokio/runtime",
+          "Runtime.enter"
+        ],
+        [
+          "/deps/tokio/runtime",
+          "Runtime.handle"
+        ],
+        [
+          "/deps/tokio/runtime",
+          "Runtime.metrics"
+        ],
+        [
+          "/deps/tokio/runtime",
+          "Runtime.shutdown_background"
+        ],
+        [
+          "/deps/tokio/runtime",
+          "Runtime.shutdown_timeout"
+        ],
+        [
+          "/deps/tokio/runtime",
+          "Runtime::new"
+        ],
+        [
+          "/deps/tokio/runtime",
+          "RuntimeFlavor"
+        ],
+        [
+          "/deps/tokio/runtime",
+          "RuntimeMetrics"
+        ],
+        [
+          "/deps/tokio/runtime",
+          "RuntimeMetrics.global_queue_depth"
+        ],
+        [
+          "/deps/tokio/runtime",
+          "RuntimeMetrics.num_alive_tasks"
+        ],
+        [
+          "/deps/tokio/runtime",
+          "RuntimeMetrics.num_workers"
+        ],
+        [
+          "/deps/tokio/runtime",
+          "RuntimeMetrics.worker_park_count"
+        ],
+        [
+          "/deps/tokio/runtime",
+          "RuntimeMetrics.worker_park_unpark_count"
+        ],
+        [
+          "/deps/tokio/runtime",
+          "RuntimeMetrics.worker_total_busy_duration"
+        ],
+        [
+          "/deps/tokio/runtime",
+          "TryCurrentError"
+        ],
+        [
+          "/deps/tokio/runtime",
+          "TryCurrentError.is_missing_context"
+        ],
+        [
+          "/deps/tokio/runtime",
+          "TryCurrentError.is_thread_local_destroyed"
+        ],
+        [
+          "/deps/tokio/runtime/runtimeflavor",
+          "CurrentThread"
+        ],
+        [
+          "/deps/tokio/runtime/runtimeflavor",
+          "MultiThread"
+        ],
+        [
+          "/deps/tokio/task",
+          "AbortHandle"
+        ],
+        [
+          "/deps/tokio/task",
+          "AbortHandle.abort"
+        ],
+        [
+          "/deps/tokio/task",
+          "AbortHandle.id"
+        ],
+        [
+          "/deps/tokio/task",
+          "AbortHandle.is_finished"
+        ],
+        [
+          "/deps/tokio/task",
+          "Id"
+        ],
+        [
+          "/deps/tokio/task",
+          "JoinError"
+        ],
+        [
+          "/deps/tokio/task",
+          "JoinError.id"
+        ],
+        [
+          "/deps/tokio/task",
+          "JoinError.is_cancelled"
+        ],
+        [
+          "/deps/tokio/task",
+          "JoinError.is_panic"
+        ],
+        [
+          "/deps/tokio/task",
+          "LocalEnterGuard"
+        ],
+        [
+          "/deps/tokio/task",
+          "LocalSet"
+        ],
+        [
+          "/deps/tokio/task",
+          "LocalSet.enter"
+        ],
+        [
+          "/deps/tokio/task",
+          "LocalSet::new"
+        ],
+        [
+          "/deps/tokio/task",
+          "id"
+        ],
+        [
+          "/deps/tokio/task",
+          "try_id"
+        ],
+        [
+          "/deps/tokio/task",
+          "yield_now"
+        ],
+        [
+          "/deps/tokio/task/coop",
+          "RestoreOnPending"
+        ],
+        [
+          "/deps/tokio/task/coop",
+          "RestoreOnPending.made_progress"
+        ],
+        [
+          "/deps/tokio/task/coop",
+          "consume_budget"
+        ],
+        [
+          "/deps/tokio/task/coop",
+          "cooperative"
+        ],
+        [
+          "/deps/tokio/task/coop",
+          "has_budget_remaining"
+        ],
+        [
+          "/deps/tokio/task/coop",
+          "poll_proceed"
+        ],
+        [
+          "/deps/tokio/task/coop",
+          "unconstrained"
+        ],
+        [
+          "/deps/tokio/task/task-local",
+          "AccessError"
+        ]
+      ]
+    }
+  ],
+  "removed": [],
+  "cache_identity": "1aff4133cd471770caf5ca419695c71c0fb8b92baaf7fe0d05e331ee46a3ceb9",
+  "source": "Local",
+  "rustdoc_format": 57,
+  "projection_schema": "45",
+  "content_hash": "75374d201f14591fe9f017a6b875f712609aa4099f2d739799445fd24a9fcfc0",
+  "resolution": {
+    "outcome": "LocalRustdoc",
+    "events": [
+      {
+        "source": "BundledArtifact",
+        "status": "Skipped",
+        "reason": "bundled projection distribution is deliberately deferred until Terrane has a release artifact channel"
+      },
+      {
+        "source": "PublishedArtifact",
+        "status": "Skipped",
+        "reason": "`TERRANE_PROJECTION_ARTIFACT_URL` is not configured"
+      },
+      {
+        "source": "LocalRustdoc",
+        "status": "Generated",
+        "reason": "no reusable exact artifact was available; generated with the pinned local rustdoc toolchain"
+      }
+    ]
+  }
+}

@@ -1,0 +1,41 @@
+namespace docs-converter
+
+from /core/collections import list
+
+public class template-slot
+    name string = ''
+    value string = ''
+
+    function construct; name string, content string
+        this.name = name
+        this.value = content
+
+public function replace-all string; subject string, marker string, replacement string
+    if marker == ''
+        return subject
+    pieces = subject.split; marker
+    if pieces.length == 1
+        return subject
+    result string = pieces[0]
+    index int = 1
+    while index < pieces.length
+        result = result.concat; replacement, pieces[index]
+        index = index + 1
+    return result
+
+public class text-template
+    shape string = ''
+
+    function construct; shape string
+        this.shape = shape
+
+    function render string; slots list of template-slot
+        result string = this.shape
+        for slot in slots
+            marker = '{{'.concat; slot.name, '}}'
+            result = replace-all; result, marker, slot.value
+        return result
+
+public function render-template string; shape string, slots list of template-slot
+    template = instance text-template; shape
+    return template.render; slots

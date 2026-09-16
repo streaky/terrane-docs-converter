@@ -1,0 +1,111 @@
+namespace docs-converter
+
+from /core/process import arguments, exit, make-exit-status
+
+public class converter
+    source documentation-source = instance yaml-documentation-source;
+    validator document-validator = instance semantic-validator;
+    renderer document-renderer = instance markdown-renderer; (instance plain-example-highlighter;)
+    sink output-sink = instance file-sink;
+
+    function construct; source documentation-source, validator document-validator, renderer document-renderer, sink output-sink
+        this.source = source
+        this.validator = validator
+        this.renderer = renderer
+        this.sink = sink
+
+    mutable function convert sink-result; input string, output string, selected-record string|none = none
+        loaded = this.source.load; input, selected-record
+        if loaded.failed
+            result = instance sink-result;
+            result.failed = true
+            result.message = 'load failed: '.concat; loaded.message
+            return result
+        validation = this.validator.validate; ref loaded.document
+        if not validation.valid
+            result = instance sink-result;
+            result.failed = true
+            result.message = 'validation failed: '.concat; validation.messages[0]
+            return result
+        rendered = this.renderer.render; ref loaded.document
+        if rendered.failed
+            result = instance sink-result;
+            result.failed = true
+            result.message = 'render failed: '.concat; rendered.message
+            return result
+        written = this.sink.write; output, rendered.content
+        if written.failed
+            written.message = 'write failed: '.concat; written.message
+        return written
+
+public class pdf-converter
+    source documentation-source = instance yaml-documentation-source;
+    validator document-validator = instance book-validator;
+    backend pdf-backend = instance pdf-oxide-backend; (instance html-renderer; (instance plain-example-highlighter;))
+
+    function construct; source documentation-source, validator document-validator, backend pdf-backend
+        this.source = source
+        this.validator = validator
+        this.backend = backend
+
+    function convert sink-result; input string, output string, selected-record string|none = none
+        loaded = this.source.load; input, selected-record
+        if loaded.failed
+            result = instance sink-result;
+            result.failed = true
+            result.message = 'load failed: '.concat; loaded.message
+            return result
+        validation = this.validator.validate; ref loaded.document
+        if not validation.valid
+            result = instance sink-result;
+            result.failed = true
+            result.message = 'validation failed: '.concat; validation.messages[0]
+            return result
+        written = this.backend.write-pdf; ref loaded.document, output
+        if written.failed
+            written.message = 'PDF conversion failed: '.concat; written.message
+        return written
+
+function fail; message string
+    print; 'docs-converter: ', message
+    exit; (make-exit-status; 1)
+
+function main;
+    supplied = arguments;
+    if supplied.length < 3 or supplied.length > 4
+        fail; 'usage: docs-converter <markdown|html|json|pdf> <manual-root> <output> [record-id]'
+        return
+    index int = 0
+    while index < supplied.length
+        if not supplied[index].is-text
+            fail; 'all command-line arguments must be Unicode text'
+            return
+        index = index + 1
+    format = supplied[0].text
+    selected string|none = none
+    if supplied.length == 4
+        selected = supplied[3].text
+    if format == 'pdf'
+        pdf-source documentation-source = instance yaml-documentation-source;
+        pdf-validator document-validator = instance book-validator;
+        pdf-backend-value pdf-backend = instance pdf-oxide-backend; (instance html-renderer; (instance plain-example-highlighter;))
+        pdf-application = instance pdf-converter; pdf-source, pdf-validator, pdf-backend-value
+        pdf-outcome = pdf-application.convert; supplied[1].text, supplied[2].text, selected
+        if pdf-outcome.failed
+            fail; pdf-outcome.message
+        return
+    source documentation-source = instance yaml-documentation-source;
+    validator document-validator = instance semantic-validator;
+    renderer document-renderer = instance markdown-renderer; (instance plain-example-highlighter;)
+    if format == 'html'
+        renderer = instance html-renderer; (instance plain-example-highlighter;)
+    else if format == 'json'
+        renderer = instance json-renderer;
+    else if format != 'markdown'
+        fail; ('unsupported output format: '.concat; format)
+        return
+    sink output-sink = instance file-sink;
+    application = instance converter; source, validator, renderer, sink
+    outcome = application.convert; supplied[1].text, supplied[2].text, selected
+    if outcome.failed
+        fail; outcome.message

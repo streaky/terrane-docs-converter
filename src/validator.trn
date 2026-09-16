@@ -1,0 +1,62 @@
+namespace docs-converter
+
+from /core/collections import list
+
+function contains-id bool; identities (list of string), sought string
+    for identity in identities
+        if identity == sought
+            return true
+    return false
+
+public class semantic-validator implements document-validator
+    function validate validation-result; document ref semantic-document
+        result = instance validation-result;
+        if document.title == ''
+            result.reject; 'manual title must not be empty'
+        if document.records.length == 0
+            result.reject; 'manual must contain at least one selected record'
+        identities list of string = list; ''
+        identities.clear;
+        for record in document.records
+            if record.id == ''
+                result.reject; 'record id must not be empty'
+            else if contains-id; identities, record.id
+                result.reject; ('duplicate record id: '.concat; record.id)
+            else
+                identities.append; record.id
+            if record.title == ''
+                result.reject; (record.id.concat; ': title must not be empty')
+            if record.kind != 'topic' and record.kind != 'chapter'
+                result.reject; (record.id.concat; ': unsupported record kind ', record.kind)
+            for section in record.sections
+                if section.id == ''
+                    result.reject; (record.id.concat; ': section id must not be empty')
+                if section.title == ''
+                    result.reject; (record.id.concat; ': section title must not be empty')
+                for block in section.blocks
+                    if block.kind == ''
+                        result.reject; (record.id.concat; ': block kind must not be empty')
+        return result
+
+public class reference-validator implements document-validator
+    base semantic-validator = instance semantic-validator;
+
+    function validate validation-result; document ref semantic-document
+        result = this.base.validate; document
+        for record in document.records
+            if record.kind != 'topic'
+                result.reject; (record.id.concat; ': reference publications require topic records')
+        return result
+
+public class book-validator implements document-validator
+    base semantic-validator = instance semantic-validator;
+
+    function validate validation-result; document ref semantic-document
+        result = this.base.validate; document
+        has-chapter bool = false
+        for record in document.records
+            if record.kind == 'chapter'
+                has-chapter = true
+        if not has-chapter
+            result.reject; 'book PDF selection must contain at least one chapter'
+        return result

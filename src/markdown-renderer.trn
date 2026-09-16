@@ -1,0 +1,84 @@
+namespace docs-converter
+
+from /core/collections import list
+
+public class plain-example-highlighter implements example-highlighter
+    function highlight string; language string, source string
+        return source
+
+function heading string; depth int, title string
+    marker string = ''
+    index int = 0
+    while index < depth
+        marker = marker.concat; '#'
+        index = index + 1
+    return marker.concat; ' ', title, '\n\n'
+
+function template-with string; shape string, first-name string, first-value string, second-name string = '', second-value string = ''
+    slots list of template-slot = list; (instance template-slot; first-name, first-value)
+    if second-name != ''
+        slots.append; (instance template-slot; second-name, second-value)
+    return render-template; shape, slots
+
+function markdown-block string; block semantic-block, highlighter ref example-highlighter
+    content string = block.body
+    if block.kind == 'example'
+        code = highlighter.highlight; block.language, block.source
+        language = block.language
+        if language == ''
+            language = 'text'
+        content = template-with; '```{{language}}\n{{source}}\n```\n\n', 'language', language, 'source', code
+        if block.response != ''
+            content = content.concat; (template-with; '```text\n{{response}}\n```\n\n', 'response', block.response)
+        if block.body != ''
+            content = content.concat; block.body, '\n\n'
+        return content
+    if block.kind == 'admonition'
+        title = block.title
+        if title == ''
+            title = 'Note'
+        quoted string = '> **'.concat; title, '**\n>\n'
+        for line in (block.body.split; '\n')
+            quoted = quoted.concat; '> ', line, '\n'
+        return quoted.concat; '\n'
+    if block.kind == 'exercise'
+        content = ''
+        if block.title != ''
+            content = '**'.concat; block.title, '**\n\n'
+        return content.concat; block.body, '\n\n'
+    if block.title != '' and block.kind != 'markdown' and block.kind != 'table'
+        content = '**'.concat; block.title, '**\n\n', content
+    if content == ''
+        return ''
+    return content.concat; '\n\n'
+
+public class markdown-renderer implements document-renderer
+    highlighter example-highlighter = instance plain-example-highlighter;
+    document-template string = '# {{title}}\n\n{{content}}'
+    record-template string = '{{heading}}{{summary}}{{content}}'
+
+    function construct; highlighter example-highlighter
+        this.highlighter = highlighter
+
+    function render render-result; document ref semantic-document
+        result = instance render-result;
+        content string = ''
+        for record in document.records
+            record-content string = ''
+            for block in record.blocks
+                record-content = record-content.concat; (markdown-block; block, ref this.highlighter)
+            for section in record.sections
+                record-content = record-content.concat; (heading; section.depth + 2, section.title)
+                for block in section.blocks
+                    record-content = record-content.concat; (markdown-block; block, ref this.highlighter)
+            title = record.title
+            if record.number != ''
+                title = record.number.concat; '. ', title
+            summary string = ''
+            if record.summary != ''
+                summary = record.summary.concat; '\n\n'
+            record-shape = template-with; this.record-template, 'heading', (heading; 2, title), 'summary', summary
+            record-shape = replace-all; record-shape, '{{content}}', record-content
+            content = content.concat; record-shape
+        result.content = template-with; this.document-template, 'title', document.title, 'content', content
+        return result

@@ -1,0 +1,247 @@
+namespace docs-converter
+
+from /core/collections import list
+from /core/documents import document-value
+from /core/documents/yaml import parse-yaml, default-yaml-options
+from /core/filesystem/paths import path, join-path
+
+class navigation-entry
+    source string = ''
+    number string = ''
+
+    function construct; source string, number string
+        this.source = source
+        this.number = number
+
+function document-field document-value; value ref document-value, name string
+    found = value.field; name
+    return found.value
+
+function document-text string; value ref document-value, name string, fallback string = ''
+    found = value.field; name
+    if found.failed or found.value.kind == 'none'
+        return fallback
+    return found.value.scalar
+
+function append-navigation list of navigation-entry; node ref document-value
+    entries list of navigation-entry = list; (instance navigation-entry; '', '')
+    entries.clear;
+    if node.kind == 'list'
+        index int = 0
+        while index < (node.length;)
+            child = (node.item; index).value
+            nested = append-navigation; ref child
+            for item in nested
+                entries.append; item
+            index = index + 1
+        return entries
+    if node.kind != 'map'
+        return entries
+    source = document-text; node, 'source'
+    if source != ''
+        entries.append; (instance navigation-entry; source, (document-text; node, 'number'))
+    children = node.field; 'children'
+    if not children.failed
+        nested = append-navigation; ref children.value
+        for item in nested
+            entries.append; item
+    return entries
+
+function markdown-cell string; source string
+    return replace-all; source, '|', '\\|'
+
+function table-markdown string; block ref document-value
+    columns = document-field; block, 'columns'
+    rows = document-field; block, 'rows'
+    result string = ''
+    column-index int = 0
+    while column-index < (columns.length;)
+        column = (columns.item; column-index).value
+        title = document-text; ref column, 'title', (document-text; ref column, 'id')
+        result = result.concat; '| ', (markdown-cell; title), ' '
+        column-index = column-index + 1
+    result = result.concat; '|\n'
+    separator-index int = 0
+    while separator-index < (columns.length;)
+        result = result.concat; '| --- '
+        separator-index = separator-index + 1
+    result = result.concat; '|\n'
+    row-index int = 0
+    while row-index < (rows.length;)
+        row = (rows.item; row-index).value
+        column-index = 0
+        while column-index < (columns.length;)
+            column = (columns.item; column-index).value
+            key = document-text; ref column, 'id'
+            result = result.concat; '| ', (markdown-cell; (document-text; ref row, key)), ' '
+            column-index = column-index + 1
+        result = result.concat; '|\n'
+        row-index = row-index + 1
+    return result
+
+function project-block semantic-block; source ref document-value
+    kind = document-text; source, 'type', 'markdown'
+    id = document-text; source, 'id'
+    title = document-text; source, 'title'
+    language = document-text; source, 'language'
+    body = document-text; source, 'markdown'
+    code = document-text; source, 'source'
+    response string = ''
+    response-value = source.field; 'response'
+    if not response-value.failed and response-value.value.kind == 'map'
+        response = document-text; ref response-value.value, 'content'
+    if kind == 'table'
+        body = table-markdown; source
+    block = instance semantic-block; kind, id, title, language, body, code, response
+    block.ir-json = source.encoded
+    block.since = document-text; source, 'since'
+    evidence-values list of string = list; ''
+    evidence-values.clear;
+    evidence = source.field; 'evidence'
+    if not evidence.failed and evidence.value.kind == 'list'
+        evidence-index int = 0
+        while evidence-index < (evidence.value.length;)
+            item = (evidence.value.item; evidence-index).value
+            if item.kind == 'scalar'
+                evidence-values.append; item.scalar
+            evidence-index = evidence-index + 1
+    block.evidence = evidence-values
+    return block
+
+function project-blocks list of semantic-block; value ref document-value
+    blocks list of semantic-block = list; (instance semantic-block; 'markdown', '', '', '', '', '', '')
+    blocks.clear;
+    if value.kind != 'list'
+        return blocks
+    index int = 0
+    while index < (value.length;)
+        source = (value.item; index).value
+        blocks.append; (project-block; ref source)
+        index = index + 1
+    return blocks
+
+function project-sections list of semantic-section; value ref document-value, depth int
+    sections list of semantic-section = list; (instance semantic-section; '', '', depth)
+    sections.clear;
+    if value.kind != 'list'
+        return sections
+    index int = 0
+    while index < (value.length;)
+        source = (value.item; index).value
+        section-id = document-text; ref source, 'id'
+        if section-id == ''
+            section-id = 'section-'.concat; index + 1
+        section = instance semantic-section; section-id, (document-text; ref source, 'title'), depth
+        section.ir-json = source.encoded
+        source-blocks = source.field; 'blocks'
+        if not source-blocks.failed
+            section.blocks = project-blocks; ref source-blocks.value
+        else
+            legacy-body = document-text; ref source, 'body'
+            if legacy-body != ''
+                section.blocks.append; (instance semantic-block; 'markdown', '', '', '', legacy-body, '', '')
+        sections.append; section
+        nested-value = source.field; 'sections'
+        if not nested-value.failed
+            nested = project-sections; ref nested-value.value, depth + 1
+            for child in nested
+                sections.append; child
+        index = index + 1
+    return sections
+
+function project-record semantic-record; value ref document-value, number string
+    documentation = document-field; value, 'documentation'
+    summary = document-text; ref documentation, 'summary'
+    if summary == ''
+        summary = document-text; ref documentation, 'description'
+    record = instance semantic-record; (document-text; value, 'id'), (document-text; value, 'kind', 'topic'), (document-text; ref documentation, 'title'), summary, number
+    record.ir-json = value.encoded
+    record-blocks list of semantic-block = list; (instance semantic-block; 'markdown', '', '', '', '', '', '')
+    record-blocks.clear;
+    blocks = documentation.field; 'blocks'
+    if not blocks.failed
+        record-blocks = project-blocks; ref blocks.value
+    notes = documentation.field; 'notes'
+    if not notes.failed and notes.value.kind == 'list'
+        note-index int = 0
+        while note-index < (notes.value.length;)
+            note = (notes.value.item; note-index).value
+            if note.kind == 'scalar'
+                record-blocks.append; (instance semantic-block; 'note', '', 'Note', '', note.scalar, '', '')
+            note-index = note-index + 1
+    record.blocks = record-blocks
+    sections = documentation.field; 'sections'
+    if not sections.failed
+        record.sections = project-sections; ref sections.value, 1
+    related-values list of string = list; ''
+    related-values.clear;
+    related = documentation.field; 'see-also'
+    if not related.failed and related.value.kind == 'list'
+        related-index int = 0
+        while related-index < (related.value.length;)
+            target = (related.value.item; related-index).value
+            if target.kind == 'scalar'
+                related-values.append; target.scalar
+            related-index = related-index + 1
+    record.related = related-values
+    return record
+
+public class yaml-documentation-source implements documentation-source
+    reader bounded-text-reader = instance bounded-text-reader;
+
+    function load load-result; root string, selected-record string|none
+        filter-record bool = false
+        selected-id string = ''
+        if selected-record != none
+            filter-record = true
+            selected-id = selected-record
+        result = instance load-result;
+        manifest-path = join-path; (instance path; root), (instance path; 'manual.yaml')
+        loaded = this.reader.read; manifest-path.text
+        if loaded.failed
+            result.failed = true
+            result.message = loaded.message
+            return result
+        parsed = parse-yaml; loaded.value, (default-yaml-options;)
+        if parsed.failed
+            result.failed = true
+            result.message = parsed.message
+            return result
+        manifest = parsed.value
+        publication = manifest.field; 'publication'
+        publication-id string = ''
+        publication-kind string = 'reference'
+        if not publication.failed
+            publication-id = document-text; ref publication.value, 'id'
+            publication-kind = document-text; ref publication.value, 'kind', 'reference'
+        document = instance semantic-document; (document-text; ref manifest, 'title'), publication-id, publication-kind, (document-text; ref manifest, 'landing')
+        records list of semantic-record = list; (instance semantic-record; '', 'topic', '', '', '')
+        records.clear;
+        navigation = manifest.field; 'navigation'
+        if navigation.failed
+            result.failed = true
+            result.message = 'manual manifest has no navigation list'
+            return result
+        entries = append-navigation; ref navigation.value
+        for entry in entries
+            record-path = join-path; (instance path; root), (instance path; entry.source)
+            record-text = this.reader.read; record-path.text
+            if record-text.failed
+                result.failed = true
+                result.message = entry.source.concat; ': ', record-text.message
+                return result
+            record-yaml = parse-yaml; record-text.value, (default-yaml-options;)
+            if record-yaml.failed
+                result.failed = true
+                result.message = entry.source.concat; ': ', record-yaml.message
+                return result
+            record = project-record; ref record-yaml.value, entry.number
+            if not filter-record or record.id == selected-id
+                records.append; record
+        if filter-record and records.length == 0
+            result.failed = true
+            result.message = 'selected record was not found: '.concat; selected-id
+            return result
+        document.records = records
+        result.document = document
+        return result

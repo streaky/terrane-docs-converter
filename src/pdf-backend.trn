@@ -1,0 +1,30 @@
+namespace docs-converter
+
+from /deps/terrane-pdf-html import html_to_pdf_bytes
+from /core/errors import dependency-error
+
+public class pdf-oxide-backend implements pdf-backend
+    html document-renderer = instance html-renderer; (instance plain-example-highlighter;)
+    writer atomic-bytes-writer = instance atomic-bytes-writer;
+
+    function construct; html document-renderer
+        this.html = html
+
+    function write-pdf sink-result; document ref semantic-document, output string
+        result = instance sink-result;
+        if document.publication-kind != 'book'
+            result.failed = true
+            result.message = 'PDF output is currently limited to book publications'
+            return result
+        rendered = this.html.render; document
+        if rendered.failed
+            result.failed = true
+            result.message = rendered.message
+            return result
+        try
+            data bytes = html_to_pdf_bytes; rendered.content
+            return this.writer.write; output, data
+        catch dependency-error as failure
+            result.failed = true
+            result.message = failure.message
+            return result

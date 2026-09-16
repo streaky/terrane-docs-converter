@@ -1,0 +1,30 @@
+package = "terrane-docs-converter"
+rust-toolchain = "pinned"
+
+[profile]
+name = "docs-converter"
+capabilities = ["filesystem", "process", "threads", "build"]
+
+[namespaces]
+docs-converter = "src"
+
+[rust-dependencies.terrane-markdown-html]
+version = "=0.1.0"
+effects = ["build"]
+
+[rust-dependencies.terrane-pdf-html]
+version = "=0.1.0"
+effects = ["build"]
+
+[rust-dependencies.tokio]
+version = "=1.47.1"
+features = ["rt-multi-thread"]
+effects = ["build", "threads"]
+
+
+[testing]
+unit = "tests/unit"
+integration = "tests/integration"
+
+[testing.profile]
+capabilities = ["filesystem", "process", "threads", "build"]

@@ -1,0 +1,141 @@
+namespace docs-converter
+
+from /deps/terrane-markdown-html import markdown_to_html
+from /core/collections import list
+from /core/documents import make-document-string
+from /core/documents/json import canonical-json
+from /core/errors import dependency-error
+
+function html-escape string; source string
+    escaped = replace-all; source, '&', '&amp;'
+    escaped = replace-all; escaped, '<', '&lt;'
+    escaped = replace-all; escaped, '>', '&gt;'
+    return replace-all; escaped, '"', '&quot;'
+
+function html-id string; id string
+    if id == ''
+        return ''
+    return ' id="'.concat; (html-escape; id), '"'
+
+function html-evidence string; block ref semantic-block
+    if block.evidence.length == 0
+        return ''
+    content string = '<aside class="evidence"><h5>Evidence</h5><ul>'
+    for target in block.evidence
+        escaped-target = html-escape; target
+        content = content.concat; '<li><a href="#', escaped-target, '">', escaped-target, '</a></li>'
+    return content.concat; '</ul></aside>'
+
+function html-block string throws dependency-error; block semantic-block, highlighter ref example-highlighter
+    metadata = html-id; block.id
+    if block.since != ''
+        metadata = metadata.concat; ' data-since="', (html-escape; block.since), '"'
+    kind = html-escape; block.kind
+    evidence = html-evidence; ref block
+    if block.kind == 'example'
+        source = highlighter.highlight; block.language, block.source
+        language = block.language
+        if language == ''
+            language = 'text'
+        content = '<pre><code class="language-'.concat; (html-escape; language), '">', (html-escape; source), '</code></pre>'
+        if block.response != ''
+            content = content.concat; '<pre class="response"><code>', (html-escape; block.response), '</code></pre>'
+        if block.body != ''
+            content = content.concat; (markdown_to_html; block.body)
+        return '<figure'.concat; metadata, ' class="block example" data-kind="example">', content, evidence, '</figure>\n'
+    content = markdown_to_html; block.body
+    if block.title != ''
+        content = '<h4>'.concat; (html-escape; block.title), '</h4>', content
+    element = 'div'
+    if block.kind == 'admonition' or block.kind == 'note'
+        element = 'aside'
+    return '<'.concat; element, metadata, ' class="block block-', kind, '" data-kind="', kind, '">', content, evidence, '</', element, '>\n'
+
+public class html-renderer implements document-renderer
+    highlighter example-highlighter = instance plain-example-highlighter;
+    page-template string = '<!doctype html>\n<html lang="en"><head><meta charset="utf-8"><title>{{title}}</title></head><body><main>{{content}}</main></body></html>\n'
+
+    function construct; highlighter example-highlighter
+        this.highlighter = highlighter
+
+    function render render-result; document ref semantic-document
+        result = instance render-result;
+        try
+            content string = '<header><h1>'.concat; (html-escape; document.title), '</h1></header>\n'
+            for record in document.records
+                record-metadata = (html-id; record.id).concat; ' data-kind="', (html-escape; record.kind), '"'
+                record-title = record.title
+                if record.number != ''
+                    record-metadata = record-metadata.concat; ' data-number="', (html-escape; record.number), '"'
+                    record-title = record.number.concat; '. ', record.title
+                content = content.concat; '<article', record-metadata, '>\n<h2>', (html-escape; record-title), '</h2>\n'
+                if record.summary != ''
+                    content = content.concat; '<div class="summary">', (markdown_to_html; record.summary), '</div>\n'
+                for block in record.blocks
+                    content = content.concat; (html-block; block, ref this.highlighter)
+                for section in record.sections
+                    level = section.depth + 2
+                    content = content.concat; '<section', (html-id; section.id), '>\n<h', level, '>', (html-escape; section.title), '</h', level, '>\n'
+                    for block in section.blocks
+                        content = content.concat; (html-block; block, ref this.highlighter)
+                    content = content.concat; '</section>\n'
+                if record.related.length > 0
+                    content = content.concat; '<nav class="related" aria-label="See also"><h3>See also</h3><ul>'
+                    for target in record.related
+                        escaped-target = html-escape; target
+                        content = content.concat; '<li><a href="#', escaped-target, '">', escaped-target, '</a></li>'
+                    content = content.concat; '</ul></nav>\n'
+                content = content.concat; '</article>\n'
+            result.content = template-with; this.page-template, 'title', (html-escape; document.title), 'content', content
+        catch dependency-error as failure
+            result.failed = true
+            result.message = failure.message
+        return result
+function json-string string; value string
+    return (make-document-string; value).encoded
+
+function json-string-list string; values ref (list of string)
+    encoded string = '['
+    value-index int = 0
+    for value in values
+        if value-index > 0
+            encoded = encoded.concat; ','
+        encoded = encoded.concat; (json-string; (''.concat; value))
+        value-index = value-index + 1
+    return encoded.concat; ']'
+
+function json-block-list string; blocks ref (list of semantic-block)
+    encoded string = '['
+    block-index int = 0
+    for block in blocks
+        if block-index > 0
+            encoded = encoded.concat; ','
+        evidence = json-string-list; ref block.evidence
+        encoded = encoded.concat; '{"kind":', (json-string; block.kind), ',"id":', (json-string; block.id), ',"title":', (json-string; block.title), ',"language":', (json-string; block.language), ',"body":', (json-string; block.body), ',"source":', (json-string; block.source), ',"response":', (json-string; block.response), ',"since":', (json-string; block.since), ',"evidence":', evidence, ',"ir":', block.ir-json, '}'
+        block-index = block-index + 1
+    return encoded.concat; ']'
+
+public class json-renderer implements document-renderer
+    function render render-result; document ref semantic-document
+        result = instance render-result;
+        records string = '['
+        record-index int = 0
+        for record in document.records
+            if record-index > 0
+                records = records.concat; ','
+            sections string = '['
+            section-index int = 0
+            for section in record.sections
+                if section-index > 0
+                    sections = sections.concat; ','
+                blocks = json-block-list; ref section.blocks
+                sections = sections.concat; '{"id":', (json-string; section.id), ',"title":', (json-string; section.title), ',"depth":', section.depth, ',"blocks":', blocks, ',"ir":', section.ir-json, '}'
+                section-index = section-index + 1
+            sections = sections.concat; ']'
+            blocks = json-block-list; ref record.blocks
+            related = json-string-list; ref record.related
+            records = records.concat; '{"id":', (json-string; record.id), ',"kind":', (json-string; record.kind), ',"title":', (json-string; record.title), ',"summary":', (json-string; record.summary), ',"number":', (json-string; record.number), ',"blocks":', blocks, ',"sections":', sections, ',"related":', related, ',"ir":', record.ir-json, '}'
+            record-index = record-index + 1
+        records = records.concat; ']'
+        result.content = '{"format":1,"title":'.concat; (json-string; document.title), ',"publication":{"id":', (json-string; document.publication-id), ',"kind":', (json-string; document.publication-kind), '},"landing":', (json-string; document.landing), ',"records":', records, '}\n'
+        return result
