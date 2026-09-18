@@ -1,10 +1,14 @@
 namespace docs-converter
 
-from /deps/terrane-integration-adapters/docs-rendering import markdown_to_html
+from /deps/markdown import Options, to_html_with_options
+from /deps/markdown/message import Message
 from /core/collections import list
 from /core/documents import make-document-string
 from /core/documents/json import canonical-json
-from /core/errors import dependency-error
+
+function markdown-html string throws Message; source string
+    options = Options::gfm;
+    return to_html_with_options; source, options
 
 function html-escape string; source string
     escaped = replace-all; source, '&', '&amp;'
@@ -26,7 +30,7 @@ function html-evidence string; block ref semantic-block
         content = content.concat; '<li><a href="#', escaped-target, '">', escaped-target, '</a></li>'
     return content.concat; '</ul></aside>'
 
-function html-block string throws dependency-error; block semantic-block, highlighter ref example-highlighter
+function html-block string throws Message; block semantic-block, highlighter ref example-highlighter
     metadata = html-id; block.id
     if block.since != ''
         metadata = metadata.concat; ' data-since="', (html-escape; block.since), '"'
@@ -41,9 +45,9 @@ function html-block string throws dependency-error; block semantic-block, highli
         if block.response != ''
             content = content.concat; '<pre class="response"><code>', (html-escape; block.response), '</code></pre>'
         if block.body != ''
-            content = content.concat; (markdown_to_html; block.body)
+            content = content.concat; (markdown-html; block.body)
         return '<figure'.concat; metadata, ' class="block example" data-kind="example">', content, evidence, '</figure>\n'
-    content = markdown_to_html; block.body
+    content = markdown-html; block.body
     if block.title != ''
         content = '<h4>'.concat; (html-escape; block.title), '</h4>', content
     element = 'div'
@@ -70,7 +74,7 @@ public class html-renderer implements document-renderer
                     record-title = record.number.concat; '. ', record.title
                 content = content.concat; '<article', record-metadata, '>\n<h2>', (html-escape; record-title), '</h2>\n'
                 if record.summary != ''
-                    content = content.concat; '<div class="summary">', (markdown_to_html; record.summary), '</div>\n'
+                    content = content.concat; '<div class="summary">', (markdown-html; record.summary), '</div>\n'
                 for block in record.blocks
                     content = content.concat; (html-block; block, ref this.highlighter)
                 for section in record.sections
@@ -87,7 +91,7 @@ public class html-renderer implements document-renderer
                     content = content.concat; '</ul></nav>\n'
                 content = content.concat; '</article>\n'
             result.content = template-with; this.page-template, 'title', (html-escape; document.title), 'content', content
-        catch dependency-error as failure
+        catch Message as failure
             result.failed = true
             result.message = failure.message
         return result

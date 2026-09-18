@@ -13,6 +13,10 @@ version = "=0.1.0"
 features = ["docs-rendering"]
 effects = ["build"]
 
+[rust-dependencies.markdown]
+version = "=1.0.0"
+effects = ["build"]
+
 [rust-dependencies.tokio]
 version = "=1.47.1"
 features = ["rt-multi-thread"]
