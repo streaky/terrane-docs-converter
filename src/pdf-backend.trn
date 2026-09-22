@@ -1,7 +1,7 @@
 namespace docs-converter
 
-from /deps/terrane-integration-adapters/docs-rendering import html_to_pdf_bytes
-from /core/errors import dependency-error
+from /deps/pdf-oxide import Error
+from /deps/pdf-oxide/api import Pdf
 
 public class pdf-oxide-backend implements pdf-backend
     html document-renderer = instance html-renderer; (instance plain-example-highlighter;)
@@ -22,9 +22,10 @@ public class pdf-oxide-backend implements pdf-backend
             result.message = rendered.message
             return result
         try
-            data bytes = html_to_pdf_bytes; rendered.content
+            pdf Pdf = Pdf::from_html; rendered.content
+            data bytes = pdf.save_to_bytes;
             return this.writer.write; output, data
-        catch dependency-error as failure
+        catch Error as failure
             result.failed = true
             result.message = failure.message
             return result
