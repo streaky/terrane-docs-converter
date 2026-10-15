@@ -1,5 +1,3 @@
 
 docs/dump/*
-!docs/dump/tracking.md
-
 **/.trn/
