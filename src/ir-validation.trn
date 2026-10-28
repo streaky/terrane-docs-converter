@@ -81,6 +81,9 @@ function validate-ir-block none throws ir-error; value ref document-value, locat
     if kind == 'markdown'
         allowed.append; 'markdown'
         require-field; value, 'markdown', 'string', location
+    else if kind == 'page-break'
+        allowed.append; 'id'
+        optional-kind; value, 'id', 'string', location
     else if kind == 'table'
         for key in (list; 'id', 'title', 'show-header', 'columns', 'rows')
             allowed.append; key

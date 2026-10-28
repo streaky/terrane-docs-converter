@@ -1,3 +1,6 @@
+{% if block.page-break %}<div{% if block.id %} id="{{ block.id|escape }}"{% endif %} class="page-break" style="break-after: page; page-break-after: always" aria-hidden="true"></div>
+
+{% endif %}
 {% if block.standalone-anchor %}<a id="{{ block.id|escape }}"></a>
 {% endif %}{% if block.example %}{% include 'example.md' %}{% endif %}{% if block.table %}{% include 'table.html' %}
 {% endif %}{% if block.image %}{% include 'image.html' %}

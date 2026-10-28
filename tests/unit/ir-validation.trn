@@ -2,6 +2,7 @@ namespace docs-converter
 
 from /core/testing import assert, deny, test-failure
 from /core/documents/yaml import parse-yaml, default-yaml-options
+from /core/collections import list
 
 function expect-ir-error none throws test-failure; source string, expected-location string
     parsed = parse-yaml; source, (default-yaml-options;)
@@ -52,3 +53,14 @@ function test-ir-record-rejects-duplicate-local-section-identities none throws t
     expect-ir-error; 'format: 1\nid: sample.record\nkind: topic\ndocumentation:\n  sections:\n    - {id: same, title: First}\n    - {id: same, title: Second}\n', '.id: duplicate section id'
     return none
 
+function test-page-break-rejects-prose-and-nonstring-identity none throws test-failure;
+    for source in (list; 'type: page-break\nmarkdown: not prose', 'type: page-break\nid: 42')
+        parsed = parse-yaml; source, (default-yaml-options;)
+        caught bool = false
+        try
+            validate-ir-block; parsed.value, 'break'
+        catch ir-error as error
+            caught = true
+            assert; (error.message.contains; 'break.')
+        assert; caught
+    return none

@@ -5,3 +5,4 @@
 {% endif %}{% if block.exercise %}<section id="{{ block.id }}" class="block exercise"><h4>Exercise {{ block.number }}{% if block.title %}: {{ block.title }}{% endif %}</h4>{{ block.body|safe }}</section>
 {% endif %}{% if block.prose %}<div{% if block.id %} id="{{ block.id }}"{% endif %} class="block prose">{% if block.title %}<h4>{{ block.title }}</h4>{% endif %}{{ block.body|safe }}</div>
 {% endif %}
+{% if block.page-break %}<div{% if block.id %} id="{{ block.id }}"{% endif %} class="page-break" aria-hidden="true"></div>{% endif %}

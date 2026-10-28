@@ -111,16 +111,19 @@ function template-blocks template-value throws throwable; document ref semantic-
     items list of template-value = list;
     for block in blocks
         fields map of string, template-value = map;
-        for variant in (list; 'example', 'table', 'rule', 'grammar', 'term', 'admonition', 'entity-index', 'image', 'exercise')
+        for variant in (list; 'example', 'table', 'rule', 'grammar', 'term', 'admonition', 'entity-index', 'image', 'exercise', 'page-break')
             fields.set; variant, (bool-value; block.kind == variant)
         fields.set; 'prose', (bool-value; block.kind == 'markdown' or block.kind == 'note')
         fields.set; 'id', (text-value; (block-anchor; record, block))
-        fields.set; 'standalone-anchor', (bool-value; block.id != '' and block.kind != 'table' and block.kind != 'image')
+        fields.set; 'standalone-anchor', (bool-value; block.id != '' and block.kind != 'table' and block.kind != 'image' and block.kind != 'page-break')
         fields.set; 'title', (text-value; block.title)
         body = block.body
         if block.kind == 'table' or block.kind == 'grammar' or block.kind == 'image' or block.kind == 'entity-index'
             body = ''
-        fields.set; 'body', (text-value; (render-prose; document, record, body, html, block.kind == 'exercise'))
+        rendered-body string = ''
+        if body != ''
+            rendered-body = render-prose; document, record, body, html, block.kind == 'exercise'
+        fields.set; 'body', (text-value; rendered-body)
         fields.set; 'evidence', (template-strings; block.evidence)
         if block.kind == 'example'
             fields.set; 'source', (text-value; (highlighter.highlight; block.language, block.source))
