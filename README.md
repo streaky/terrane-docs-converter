@@ -27,6 +27,21 @@ terrane run . -- pdf ../../manual/tutorial-book first-taste.pdf book.first-taste
 
 The optional record ID limits conversion to one topic or chapter. PDF output intentionally accepts only publications whose manifest declares `kind: book`.
 
+Conversion failures are written to stderr and exit with status 1; successful conversions leave stdout empty and write the requested file atomically.
+
+## Development
+
+Use a current Terrane compiler, then run:
+
+```text
+terrane test .
+terrane build .
+```
+
+The Tokio pin must support the stable runtime-ID API used by Terrane's test runtime; the converter currently pins 1.53.0. Keep `terrane-dependencies.lock` in sync through normal Terrane builds rather than editing generated dependency state.
+
+The YAML loader consumes concrete document kinds: text entries in notes, evidence, and see-also lists have kind `string`, not `scalar`. Non-string entries in those lists are ignored.
+
 ## Design
 
 The application boundary is deliberately small:

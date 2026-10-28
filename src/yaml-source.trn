@@ -102,7 +102,7 @@ function project-block semantic-block; source ref document-value
         evidence-index int = 0
         while evidence-index < (evidence.value.length;)
             item = (evidence.value.item; evidence-index).value
-            if item.kind == 'scalar'
+            if item.kind == 'string'
                 evidence-values.append; item.scalar
             evidence-index = evidence-index + 1
     block.evidence = evidence-values
@@ -166,7 +166,7 @@ function project-record semantic-record; value ref document-value, number string
         note-index int = 0
         while note-index < (notes.value.length;)
             note = (notes.value.item; note-index).value
-            if note.kind == 'scalar'
+            if note.kind == 'string'
                 record-blocks.append; (instance semantic-block; 'note', '', 'Note', '', note.scalar, '', '')
             note-index = note-index + 1
     record.blocks = record-blocks
@@ -180,7 +180,7 @@ function project-record semantic-record; value ref document-value, number string
         related-index int = 0
         while related-index < (related.value.length;)
             target = (related.value.item; related-index).value
-            if target.kind == 'scalar'
+            if target.kind == 'string'
                 related-values.append; target.scalar
             related-index = related-index + 1
     record.related = related-values

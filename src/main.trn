@@ -1,6 +1,7 @@
 namespace docs-converter
 
 from /core/process import arguments, exit, make-exit-status
+from /core/streams import stderr
 
 public class converter
     source documentation-source = instance yaml-documentation-source;
@@ -67,7 +68,9 @@ public class pdf-converter
         return written
 
 function fail; message string
-    print; 'docs-converter: ', message
+    diagnostic = 'docs-converter: '.concat; message, '\n'
+    errors = stderr;
+    errors.write-all; (diagnostic.encode; utf8)
     exit; (make-exit-status; 1)
 
 function main;

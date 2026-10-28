@@ -2,6 +2,7 @@ namespace docs-converter
 
 from /core/collections import list
 from /core/testing import assert, assert-equal-string, deny, test-failure
+from /core/documents/yaml import parse-yaml, default-yaml-options
 
 function test-template-replaces-every-named-slot none throws test-failure;
     slots list of template-slot = list; (instance template-slot; 'name', 'Terrane')
@@ -61,4 +62,16 @@ function test-html-renderer-preserves-semantic-structure none throws test-failur
     assert; (result.content.contains; '<section id="run">')
     assert; (result.content.contains; '<figure id="example.one" data-since="0.1" class="block example" data-kind="example">')
     assert; (result.content.contains; '<a href="#example-contract">example-contract</a>')
+    return none
+
+function test-yaml-projection-preserves-string-metadata none throws test-failure;
+    parsed = parse-yaml; 'id: chapter.one\nkind: chapter\ndocumentation:\n  title: First\n  notes: [Keep this note, 42]\n  see-also: [chapter.two, false]\n  blocks:\n    - type: markdown\n      markdown: Body\n      evidence: [example.one, 42]\n', (default-yaml-options;)
+    deny; parsed.failed
+    record = project-record; parsed.value, '1'
+    assert-equal-string; record.blocks[0].evidence[0], 'example.one'
+    assert-equal-string; record.blocks[1].body, 'Keep this note'
+    assert-equal-string; record.related[0], 'chapter.two'
+    assert; record.blocks.length == 2
+    assert; record.blocks[0].evidence.length == 1
+    assert; record.related.length == 1
     return none
