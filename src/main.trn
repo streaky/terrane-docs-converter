@@ -21,13 +21,13 @@ public class converter
             result.failed = true
             result.message = 'load failed: '.concat; loaded.message
             return result
-        validation = this.validator.validate; ref loaded.document
+        validation = this.validator.validate; loaded.document
         if not validation.valid
             result = instance sink-result;
             result.failed = true
             result.message = 'validation failed: '.concat; validation.messages[0]
             return result
-        rendered = this.renderer.render; ref loaded.document
+        rendered = this.renderer.render; loaded.document
         if rendered.failed
             result = instance sink-result;
             result.failed = true
@@ -55,13 +55,13 @@ public class pdf-converter
             result.failed = true
             result.message = 'load failed: '.concat; loaded.message
             return result
-        validation = this.validator.validate; ref loaded.document
+        validation = this.validator.validate; loaded.document
         if not validation.valid
             result = instance sink-result;
             result.failed = true
             result.message = 'validation failed: '.concat; validation.messages[0]
             return result
-        written = this.backend.write-pdf; ref loaded.document, output
+        written = this.backend.write-pdf; loaded.document, output
         if written.failed
             written.message = 'PDF conversion failed: '.concat; written.message
         return written

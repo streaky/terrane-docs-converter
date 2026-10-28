@@ -30,7 +30,7 @@ function append-navigation list of navigation-entry; node ref document-value
         index int = 0
         while index < (node.length;)
             child = (node.item; index).value
-            nested = append-navigation; ref child
+            nested = append-navigation; child
             for item in nested
                 entries.append; item
             index = index + 1
@@ -42,7 +42,7 @@ function append-navigation list of navigation-entry; node ref document-value
         entries.append; (instance navigation-entry; source, (document-text; node, 'number'))
     children = node.field; 'children'
     if not children.failed
-        nested = append-navigation; ref children.value
+        nested = append-navigation; children.value
         for item in nested
             entries.append; item
     return entries
@@ -57,7 +57,7 @@ function table-markdown string; block ref document-value
     column-index int = 0
     while column-index < (columns.length;)
         column = (columns.item; column-index).value
-        title = document-text; ref column, 'title', (document-text; ref column, 'id')
+        title = document-text; column, 'title', (document-text; column, 'id')
         result = result.concat; '| ', (markdown-cell; title), ' '
         column-index = column-index + 1
     result = result.concat; '|\n'
@@ -72,8 +72,8 @@ function table-markdown string; block ref document-value
         column-index = 0
         while column-index < (columns.length;)
             column = (columns.item; column-index).value
-            key = document-text; ref column, 'id'
-            result = result.concat; '| ', (markdown-cell; (document-text; ref row, key)), ' '
+            key = document-text; column, 'id'
+            result = result.concat; '| ', (markdown-cell; (document-text; row, key)), ' '
             column-index = column-index + 1
         result = result.concat; '|\n'
         row-index = row-index + 1
@@ -89,7 +89,7 @@ function project-block semantic-block; source ref document-value
     response string = ''
     response-value = source.field; 'response'
     if not response-value.failed and response-value.value.kind == 'map'
-        response = document-text; ref response-value.value, 'content'
+        response = document-text; response-value.value, 'content'
     if kind == 'table'
         body = table-markdown; source
     block = instance semantic-block; kind, id, title, language, body, code, response
@@ -116,7 +116,7 @@ function project-blocks list of semantic-block; value ref document-value
     index int = 0
     while index < (value.length;)
         source = (value.item; index).value
-        blocks.append; (project-block; ref source)
+        blocks.append; (project-block; source)
         index = index + 1
     return blocks
 
@@ -128,22 +128,22 @@ function project-sections list of semantic-section; value ref document-value, de
     index int = 0
     while index < (value.length;)
         source = (value.item; index).value
-        section-id = document-text; ref source, 'id'
+        section-id = document-text; source, 'id'
         if section-id == ''
             section-id = 'section-'.concat; index + 1
-        section = instance semantic-section; section-id, (document-text; ref source, 'title'), depth
+        section = instance semantic-section; section-id, (document-text; source, 'title'), depth
         section.ir-json = source.encoded
         source-blocks = source.field; 'blocks'
         if not source-blocks.failed
-            section.blocks = project-blocks; ref source-blocks.value
+            section.blocks = project-blocks; source-blocks.value
         else
-            legacy-body = document-text; ref source, 'body'
+            legacy-body = document-text; source, 'body'
             if legacy-body != ''
                 section.blocks.append; (instance semantic-block; 'markdown', '', '', '', legacy-body, '', '')
         sections.append; section
         nested-value = source.field; 'sections'
         if not nested-value.failed
-            nested = project-sections; ref nested-value.value, depth + 1
+            nested = project-sections; nested-value.value, depth + 1
             for child in nested
                 sections.append; child
         index = index + 1
@@ -151,16 +151,16 @@ function project-sections list of semantic-section; value ref document-value, de
 
 function project-record semantic-record; value ref document-value, number string
     documentation = document-field; value, 'documentation'
-    summary = document-text; ref documentation, 'summary'
+    summary = document-text; documentation, 'summary'
     if summary == ''
-        summary = document-text; ref documentation, 'description'
-    record = instance semantic-record; (document-text; value, 'id'), (document-text; value, 'kind', 'topic'), (document-text; ref documentation, 'title'), summary, number
+        summary = document-text; documentation, 'description'
+    record = instance semantic-record; (document-text; value, 'id'), (document-text; value, 'kind', 'topic'), (document-text; documentation, 'title'), summary, number
     record.ir-json = value.encoded
     record-blocks list of semantic-block = list; (instance semantic-block; 'markdown', '', '', '', '', '', '')
     record-blocks.clear;
     blocks = documentation.field; 'blocks'
     if not blocks.failed
-        record-blocks = project-blocks; ref blocks.value
+        record-blocks = project-blocks; blocks.value
     notes = documentation.field; 'notes'
     if not notes.failed and notes.value.kind == 'list'
         note-index int = 0
@@ -172,7 +172,7 @@ function project-record semantic-record; value ref document-value, number string
     record.blocks = record-blocks
     sections = documentation.field; 'sections'
     if not sections.failed
-        record.sections = project-sections; ref sections.value, 1
+        record.sections = project-sections; sections.value, 1
     related-values list of string = list; ''
     related-values.clear;
     related = documentation.field; 'see-also'
@@ -212,9 +212,9 @@ public class yaml-documentation-source implements documentation-source
         publication-id string = ''
         publication-kind string = 'reference'
         if not publication.failed
-            publication-id = document-text; ref publication.value, 'id'
-            publication-kind = document-text; ref publication.value, 'kind', 'reference'
-        document = instance semantic-document; (document-text; ref manifest, 'title'), publication-id, publication-kind, (document-text; ref manifest, 'landing')
+            publication-id = document-text; publication.value, 'id'
+            publication-kind = document-text; publication.value, 'kind', 'reference'
+        document = instance semantic-document; (document-text; manifest, 'title'), publication-id, publication-kind, (document-text; manifest, 'landing')
         records list of semantic-record = list; (instance semantic-record; '', 'topic', '', '', '')
         records.clear;
         navigation = manifest.field; 'navigation'
@@ -222,7 +222,7 @@ public class yaml-documentation-source implements documentation-source
             result.failed = true
             result.message = 'manual manifest has no navigation list'
             return result
-        entries = append-navigation; ref navigation.value
+        entries = append-navigation; navigation.value
         for entry in entries
             record-path = join-path; (instance path; root), (instance path; entry.source)
             record-text = this.reader.read; record-path.text
@@ -235,7 +235,7 @@ public class yaml-documentation-source implements documentation-source
                 result.failed = true
                 result.message = entry.source.concat; ': ', record-yaml.message
                 return result
-            record = project-record; ref record-yaml.value, entry.number
+            record = project-record; record-yaml.value, entry.number
             if not filter-record or record.id == selected-id
                 records.append; record
         if filter-record and records.length == 0

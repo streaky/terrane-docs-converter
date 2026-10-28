@@ -66,11 +66,11 @@ public class markdown-renderer implements document-renderer
         for record in document.records
             record-content string = ''
             for block in record.blocks
-                record-content = record-content.concat; (markdown-block; block, ref this.highlighter)
+                record-content = record-content.concat; (markdown-block; block, this.highlighter)
             for section in record.sections
                 record-content = record-content.concat; (heading; section.depth + 2, section.title)
                 for block in section.blocks
-                    record-content = record-content.concat; (markdown-block; block, ref this.highlighter)
+                    record-content = record-content.concat; (markdown-block; block, this.highlighter)
             title = record.title
             if record.number != ''
                 title = record.number.concat; '. ', title

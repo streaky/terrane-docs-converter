@@ -18,7 +18,7 @@ function test-validator-rejects-duplicate-record-identities none throws test-fai
     records.append; second
     document.records = records
     validator = instance semantic-validator;
-    result = validator.validate; ref document
+    result = validator.validate; document
     deny; result.valid
     assert-equal-string; result.messages[0], 'duplicate record id: same'
     return none
@@ -34,7 +34,7 @@ function test-markdown-renderer-preserves-example-contract none throws test-fail
     records list of semantic-record = list; record
     document.records = records
     renderer = instance markdown-renderer; (instance plain-example-highlighter;)
-    result = renderer.render; ref document
+    result = renderer.render; document
     deny; result.failed
     assert; (result.content.contains.start; '# Guide\n\n## 1. First')
     assert; (result.content.contains.end; '```text\nhello\n```\n\n')
@@ -55,7 +55,7 @@ function test-html-renderer-preserves-semantic-structure none throws test-failur
     records list of semantic-record = list; record
     document.records = records
     renderer = instance html-renderer; (instance plain-example-highlighter;)
-    result = renderer.render; ref document
+    result = renderer.render; document
     deny; result.failed
     assert; (result.content.contains; '<article id="chapter.one" data-kind="chapter" data-number="1">')
     assert; (result.content.contains; '<section id="run">')

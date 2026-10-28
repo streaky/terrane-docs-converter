@@ -35,7 +35,7 @@ function html-block string throws Message; block semantic-block, highlighter ref
     if block.since != ''
         metadata = metadata.concat; ' data-since="', (html-escape; block.since), '"'
     kind = html-escape; block.kind
-    evidence = html-evidence; ref block
+    evidence = html-evidence; block
     if block.kind == 'example'
         source = highlighter.highlight; block.language, block.source
         language = block.language
@@ -76,12 +76,12 @@ public class html-renderer implements document-renderer
                 if record.summary != ''
                     content = content.concat; '<div class="summary">', (markdown-html; record.summary), '</div>\n'
                 for block in record.blocks
-                    content = content.concat; (html-block; block, ref this.highlighter)
+                    content = content.concat; (html-block; block, this.highlighter)
                 for section in record.sections
                     level = section.depth + 2
                     content = content.concat; '<section', (html-id; section.id), '>\n<h', level, '>', (html-escape; section.title), '</h', level, '>\n'
                     for block in section.blocks
-                        content = content.concat; (html-block; block, ref this.highlighter)
+                        content = content.concat; (html-block; block, this.highlighter)
                     content = content.concat; '</section>\n'
                 if record.related.length > 0
                     content = content.concat; '<nav class="related" aria-label="See also"><h3>See also</h3><ul>'
@@ -114,7 +114,7 @@ function json-block-list string; blocks ref (list of semantic-block)
     for block in blocks
         if block-index > 0
             encoded = encoded.concat; ','
-        evidence = json-string-list; ref block.evidence
+        evidence = json-string-list; block.evidence
         encoded = encoded.concat; '{"kind":', (json-string; block.kind), ',"id":', (json-string; block.id), ',"title":', (json-string; block.title), ',"language":', (json-string; block.language), ',"body":', (json-string; block.body), ',"source":', (json-string; block.source), ',"response":', (json-string; block.response), ',"since":', (json-string; block.since), ',"evidence":', evidence, ',"ir":', block.ir-json, '}'
         block-index = block-index + 1
     return encoded.concat; ']'
@@ -132,12 +132,12 @@ public class json-renderer implements document-renderer
             for section in record.sections
                 if section-index > 0
                     sections = sections.concat; ','
-                blocks = json-block-list; ref section.blocks
+                blocks = json-block-list; section.blocks
                 sections = sections.concat; '{"id":', (json-string; section.id), ',"title":', (json-string; section.title), ',"depth":', section.depth, ',"blocks":', blocks, ',"ir":', section.ir-json, '}'
                 section-index = section-index + 1
             sections = sections.concat; ']'
-            blocks = json-block-list; ref record.blocks
-            related = json-string-list; ref record.related
+            blocks = json-block-list; record.blocks
+            related = json-string-list; record.related
             records = records.concat; '{"id":', (json-string; record.id), ',"kind":', (json-string; record.kind), ',"title":', (json-string; record.title), ',"summary":', (json-string; record.summary), ',"number":', (json-string; record.number), ',"blocks":', blocks, ',"sections":', sections, ',"related":', related, ',"ir":', record.ir-json, '}'
             record-index = record-index + 1
         records = records.concat; ']'
