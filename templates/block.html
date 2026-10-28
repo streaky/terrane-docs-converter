@@ -1,0 +1,3 @@
+{% if block.example %}<figure{% if block.id %} id="{{ block.id }}"{% endif %}{% if block.since %} data-since="{{ block.since }}"{% endif %} class="block example" data-kind="example"><pre><code class="language-{{ block.language }}">{{ block.source }}</code></pre>{% if block.response %}<pre class="response"><code>{{ block.response }}</code></pre>{% endif %}{{ block.body|safe }}{% include 'evidence.html' %}</figure>
+{% else %}<{{ block.element }}{% if block.id %} id="{{ block.id }}"{% endif %}{% if block.since %} data-since="{{ block.since }}"{% endif %} class="block block-{{ block.kind }}" data-kind="{{ block.kind }}">{% if block.title %}<h4>{{ block.title }}</h4>{% endif %}{{ block.body|safe }}{% include 'evidence.html' %}</{{ block.element }}>
+{% endif %}

@@ -1313,14 +1313,8 @@ dependencies = [
 name = "terrane_dependency_projection"
 version = "0.0.0"
 dependencies = [
- "image",
  "markdown",
- "office_oxide",
  "pdf_oxide",
- "regex",
- "serde_core",
- "subsetter",
- "taffy",
  "tokio",
 ]
 

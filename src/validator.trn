@@ -21,21 +21,21 @@ public class semantic-validator implements document-validator
             if record.id == ''
                 result.reject; 'record id must not be empty'
             else if contains-id; identities, record.id
-                result.reject; ('duplicate record id: '.concat; record.id)
+                result.reject; ('duplicate record id: ' + record.id)
             else
                 identities.append; record.id
             if record.title == ''
-                result.reject; (record.id.concat; ': title must not be empty')
+                result.reject; (record.id + ': title must not be empty')
             if record.kind != 'topic' and record.kind != 'chapter'
-                result.reject; (record.id.concat; ': unsupported record kind ', record.kind)
+                result.reject; (record.id + ': unsupported record kind ' + record.kind)
             for section in record.sections
                 if section.id == ''
-                    result.reject; (record.id.concat; ': section id must not be empty')
+                    result.reject; (record.id + ': section id must not be empty')
                 if section.title == ''
-                    result.reject; (record.id.concat; ': section title must not be empty')
+                    result.reject; (record.id + ': section title must not be empty')
                 for block in section.blocks
                     if block.kind == ''
-                        result.reject; (record.id.concat; ': block kind must not be empty')
+                        result.reject; (record.id + ': block kind must not be empty')
         return result
 
 public class reference-validator implements document-validator
@@ -45,7 +45,7 @@ public class reference-validator implements document-validator
         result = this.base.validate; document
         for record in document.records
             if record.kind != 'topic'
-                result.reject; (record.id.concat; ': reference publications require topic records')
+                result.reject; (record.id + ': reference publications require topic records')
         return result
 
 public class book-validator implements document-validator

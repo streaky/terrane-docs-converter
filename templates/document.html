@@ -1,0 +1,11 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>{{ title }}</title></head><body><main><header><h1>{{ title }}</h1></header>
+{% for record in records %}<article{% if record.id %} id="{{ record.id }}"{% endif %} data-kind="{{ record.kind }}"{% if record.number %} data-number="{{ record.number }}"{% endif %}>
+<h2>{% if record.number %}{{ record.number }}. {% endif %}{{ record.title }}</h2>
+{% if record.summary %}<div class="summary">{{ record.summary|safe }}</div>
+{% endif %}{% for block in record.blocks %}{% include 'block.html' %}{% endfor %}{% for section in record.sections %}<section{% if section.id %} id="{{ section.id }}"{% endif %}>
+<h{{ section.level }}>{{ section.title }}</h{{ section.level }}>
+{% for block in section.blocks %}{% include 'block.html' %}{% endfor %}</section>
+{% endfor %}{% if record.related %}<nav class="related" aria-label="See also"><h3>See also</h3><ul>{% for target in record.related %}<li><a href="#{{ target }}">{{ target }}</a></li>{% endfor %}</ul></nav>
+{% endif %}</article>
+{% endfor %}</main></body></html>

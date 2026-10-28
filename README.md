@@ -42,6 +42,16 @@ The Tokio pin must support the stable runtime-ID API used by Terrane's test runt
 
 The YAML loader consumes concrete document kinds: text entries in notes, evidence, and see-also lists have kind `string`, not `scalar`. Non-string entries in those lists are ignored.
 
+### Rendering templates
+
+HTML and Markdown layouts live in `templates/`. The `streaky/template` dependency points to `../../packages/template`; its exported consumer compiles `document.html`, `document.md`, and their includes during normal builds. Rebuild after editing templates. No manual generator step, runtime template search path, or deployed template directory is needed.
+
+The template package's build-time tool currently requires its compiler-checkout helper dependencies, so keep that checkout layout for source builds. The resulting converter executable does not require the checkout.
+
+Each renderer owns a compiled engine and supplies an independent publication context on every render. HTML templates autoescape titles, IDs, example source, responses, and link targets. Only Markdown fragments already converted by the Markdown dependency use `safe`. Markdown templates preserve their input text without HTML escaping.
+
+Ordinary string composition uses Terrane's string `+` syntax. JSON retains the document encoder for string escaping and is not rendered through templates.
+
 ## Design
 
 The application boundary is deliberately small:
@@ -53,4 +63,4 @@ The application boundary is deliberately small:
 - `output-sink` owns textual delivery.
 - `example-highlighter` leaves syntax highlighting replaceable without coupling it to document loading.
 
-Reusable bounded UTF-8 I/O and named-slot template classes live beside the semantic model. Markdown GFM options, fragment rendering, typed rendering failures, PDF construction from HTML, and PDF byte serialization use their projected dependencies directly; document structure and output policy remain Terrane code.
+Bounded UTF-8 I/O and semantic-to-template context projection live beside the semantic model. The shared template package owns interpolation, iteration, conditionals, and escaping; the converter no longer maintains a slot-replacement engine. Markdown GFM options, fragment rendering, typed rendering failures, PDF construction from HTML, and PDF byte serialization use their projected dependencies directly; document structure and output policy remain Terrane code.

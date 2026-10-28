@@ -8,6 +8,14 @@ capabilities = ["filesystem", "process", "threads", "build"]
 [namespaces]
 docs-converter = "src"
 
+[terrane-dependencies.streaky.template]
+path = "../../packages/template"
+
+[consumers.template]
+tool = "streaky/template::template"
+args = ["--namespace", "generated/template/docs-converter", "--root", "templates", "--template", "document.html", "--template", "document.md"]
+declarations = ["/docs-converter::main"]
+
 [rust-dependencies.pdf-oxide]
 package = "pdf_oxide"
 version = "=0.3.78"

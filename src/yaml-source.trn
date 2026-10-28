@@ -48,7 +48,7 @@ function append-navigation list of navigation-entry; node ref document-value
     return entries
 
 function markdown-cell string; source string
-    return replace-all; source, '|', '\\|'
+    return source.replace; '|', '\\|'
 
 function table-markdown string; block ref document-value
     columns = document-field; block, 'columns'
@@ -58,14 +58,14 @@ function table-markdown string; block ref document-value
     while column-index < (columns.length;)
         column = (columns.item; column-index).value
         title = document-text; column, 'title', (document-text; column, 'id')
-        result = result.concat; '| ', (markdown-cell; title), ' '
+        result = result + '| ' + (markdown-cell; title) + ' '
         column-index = column-index + 1
-    result = result.concat; '|\n'
+    result = result + '|\n'
     separator-index int = 0
     while separator-index < (columns.length;)
-        result = result.concat; '| --- '
+        result = result + '| --- '
         separator-index = separator-index + 1
-    result = result.concat; '|\n'
+    result = result + '|\n'
     row-index int = 0
     while row-index < (rows.length;)
         row = (rows.item; row-index).value
@@ -73,9 +73,9 @@ function table-markdown string; block ref document-value
         while column-index < (columns.length;)
             column = (columns.item; column-index).value
             key = document-text; column, 'id'
-            result = result.concat; '| ', (markdown-cell; (document-text; row, key)), ' '
+            result = result + '| ' + (markdown-cell; (document-text; row, key)) + ' '
             column-index = column-index + 1
-        result = result.concat; '|\n'
+        result = result + '|\n'
         row-index = row-index + 1
     return result
 
@@ -130,7 +130,7 @@ function project-sections list of semantic-section; value ref document-value, de
         source = (value.item; index).value
         section-id = document-text; source, 'id'
         if section-id == ''
-            section-id = 'section-'.concat; index + 1
+            section-id = 'section-' + (index + 1)
         section = instance semantic-section; section-id, (document-text; source, 'title'), depth
         section.ir-json = source.encoded
         source-blocks = source.field; 'blocks'
@@ -228,19 +228,19 @@ public class yaml-documentation-source implements documentation-source
             record-text = this.reader.read; record-path.text
             if record-text.failed
                 result.failed = true
-                result.message = entry.source.concat; ': ', record-text.message
+                result.message = entry.source + ': ' + record-text.message
                 return result
             record-yaml = parse-yaml; record-text.value, (default-yaml-options;)
             if record-yaml.failed
                 result.failed = true
-                result.message = entry.source.concat; ': ', record-yaml.message
+                result.message = entry.source + ': ' + record-yaml.message
                 return result
             record = project-record; record-yaml.value, entry.number
             if not filter-record or record.id == selected-id
                 records.append; record
         if filter-record and records.length == 0
             result.failed = true
-            result.message = 'selected record was not found: '.concat; selected-id
+            result.message = 'selected record was not found: ' + selected-id
             return result
         document.records = records
         result.document = document

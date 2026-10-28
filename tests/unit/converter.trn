@@ -4,12 +4,6 @@ from /core/collections import list
 from /core/testing import assert, assert-equal-string, deny, test-failure
 from /core/documents/yaml import parse-yaml, default-yaml-options
 
-function test-template-replaces-every-named-slot none throws test-failure;
-    slots list of template-slot = list; (instance template-slot; 'name', 'Terrane')
-    slots.append; (instance template-slot; 'kind', 'manual')
-    rendered = render-template; '{{name}} {{kind}} for {{name}}', slots
-    assert-equal-string; rendered, 'Terrane manual for Terrane'
-    return none
 
 function test-validator-rejects-duplicate-record-identities none throws test-failure;
     document = instance semantic-document; 'Manual', '', 'reference', ''
@@ -74,4 +68,29 @@ function test-yaml-projection-preserves-string-metadata none throws test-failure
     assert; record.blocks.length == 2
     assert; record.blocks[0].evidence.length == 1
     assert; record.related.length == 1
+    return none
+
+function test-renderers-preserve-literals-and-escape-html none throws test-failure;
+    document = instance semantic-document; '<Guide & "quoted">', 'guide', 'book', ''
+    record = instance semantic-record; 'chapter.one', 'chapter', 'First {{content}}', 'A **bold** summary with {{title}}.', '1'
+    example = instance semantic-block; 'example', 'example."quoted"', '', 'terrane', 'Body **markup** with {{content}}.', 'print; \'<tag>&{{title}}\'', '<script>response</script>'
+    record.blocks.append; example
+    document.records.append; record
+    html = instance html-renderer; (instance plain-example-highlighter;)
+    rendered-html = html.render; document
+    deny; rendered-html.failed
+    assert; (rendered-html.content.contains; '<title>&lt;Guide &amp; &quot;quoted&quot;&gt;</title>')
+    assert; (rendered-html.content.contains; 'id="example.&quot;quoted&quot;"')
+    assert; (rendered-html.content.contains; '<strong>bold</strong> summary with {{title}}.')
+    assert; (rendered-html.content.contains; '&lt;tag&gt;&amp;{{title}}')
+    assert; (rendered-html.content.contains; '&lt;script&gt;response&lt;/script&gt;')
+    deny; (rendered-html.content.contains; '<script>')
+    markdown = instance markdown-renderer; (instance plain-example-highlighter;)
+    rendered-markdown = markdown.render; document
+    deny; rendered-markdown.failed
+    assert; (rendered-markdown.content.contains; '# <Guide & "quoted">')
+    assert; (rendered-markdown.content.contains; 'First {{content}}')
+    assert; (rendered-markdown.content.contains; 'A **bold** summary with {{title}}.')
+    assert; (rendered-markdown.content.contains; 'print; \'<tag>&{{title}}\'')
+    assert; (rendered-markdown.content.contains; '<script>response</script>')
     return none

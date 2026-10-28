@@ -1,41 +1,108 @@
 namespace docs-converter
 
-from /core/collections import list
+from /core/collections import list, map
+from /core/errors import throwable
+from /streaky/template import template-engine, template-value, text-value, bool-value, list-value, object-value
+from /deps/markdown import Options as markdown-options, to_html_with_options as to-html-with-options
+from /deps/markdown/message import Message as markdown-message
 
-public class template-slot
-    name string = ''
-    value string = ''
+function markdown-html string throws markdown-message; source string
+    return to-html-with-options; source, (markdown-options::gfm;)
 
-    function construct; name string, content string
-        this.name = name
-        this.value = content
+function template-strings template-value; values ref (list of string)
+    items list of template-value = list;
+    for value in values
+        items.append; (text-value; value)
+    return list-value; items
 
-public function replace-all string; subject string, marker string, replacement string
-    if marker == ''
-        return subject
-    pieces = subject.split; marker
-    if pieces.length == 1
-        return subject
-    result string = pieces[0]
-    index int = 1
-    while index < pieces.length
-        result = result.concat; replacement, pieces[index]
+function heading-marker string; depth int
+    marker string = ''
+    index int = 0
+    while index < depth
+        marker = marker + '#'
         index = index + 1
+    return marker
+
+function template-blocks template-value throws throwable; blocks ref (list of semantic-block), highlighter ref example-highlighter, html bool
+    items list of template-value = list;
+    for block in blocks
+        fields map of string, template-value = map;
+        fields.set; 'example', (bool-value; block.kind == 'example')
+        body = block.body
+        if html
+            body = markdown-html; body
+            fields.set; 'id', (text-value; block.id)
+            fields.set; 'kind', (text-value; block.kind)
+            fields.set; 'since', (text-value; block.since)
+            fields.set; 'evidence', (template-strings; block.evidence)
+            element = 'div'
+            if block.kind == 'note' or block.kind == 'admonition'
+                element = 'aside'
+            fields.set; 'element', (text-value; element)
+        else
+            admonition = block.kind == 'admonition'
+            show-title = block.title != '' and block.kind != 'markdown' and block.kind != 'table'
+            fields.set; 'admonition', (bool-value; admonition)
+            fields.set; 'show-title', (bool-value; show-title)
+            fields.set; 'visible', (bool-value; body != '' or show-title or block.kind == 'exercise')
+            if admonition
+                lines list of template-value = list;
+                for line in (body.split; '\n')
+                    lines.append; (text-value; line)
+                fields.set; 'lines', (list-value; lines)
+        title = block.title
+        if not html and block.kind == 'admonition' and title == ''
+            title = 'Note'
+        fields.set; 'title', (text-value; title)
+        fields.set; 'body', (text-value; body)
+        if block.kind == 'example'
+            language = block.language
+            if language == ''
+                language = 'text'
+            fields.set; 'language', (text-value; language)
+            fields.set; 'source', (text-value; (highlighter.highlight; block.language, block.source))
+            fields.set; 'response', (text-value; block.response)
+        items.append; (object-value; fields)
+    return list-value; items
+
+function publication-context map of string, template-value throws throwable; document ref semantic-document, highlighter ref example-highlighter, html bool
+    context map of string, template-value = map;
+    context.set; 'title', (text-value; document.title)
+    records list of template-value = list;
+    for record in document.records
+        fields map of string, template-value = map;
+        fields.set; 'title', (text-value; record.title)
+        fields.set; 'number', (text-value; record.number)
+        summary = record.summary
+        if html
+            summary = markdown-html; summary
+            fields.set; 'id', (text-value; record.id)
+            fields.set; 'kind', (text-value; record.kind)
+            fields.set; 'related', (template-strings; record.related)
+        fields.set; 'summary', (text-value; summary)
+        fields.set; 'blocks', (template-blocks; record.blocks, highlighter, html)
+        sections list of template-value = list;
+        for section in record.sections
+            section-fields map of string, template-value = map;
+            section-fields.set; 'title', (text-value; section.title)
+            if html
+                section-fields.set; 'id', (text-value; section.id)
+                section-fields.set; 'level', (text-value; ((section.depth + 2).to-string;))
+            else
+                section-fields.set; 'heading', (text-value; (heading-marker; section.depth + 2))
+            section-fields.set; 'blocks', (template-blocks; section.blocks, highlighter, html)
+            sections.append; (object-value; section-fields)
+        fields.set; 'sections', (list-value; sections)
+        records.append; (object-value; fields)
+    context.set; 'records', (list-value; records)
+    return context
+
+function render-publication render-result; engine ref template-engine, name string, document ref semantic-document, highlighter ref example-highlighter, html bool
+    result = instance render-result;
+    try
+        context = publication-context; document, highlighter, html
+        result.content = engine.fetch-context; name, context, 0
+    catch throwable as failure
+        result.failed = true
+        result.message = failure.message
     return result
-
-public class text-template
-    shape string = ''
-
-    function construct; shape string
-        this.shape = shape
-
-    function render string; slots list of template-slot
-        result string = this.shape
-        for slot in slots
-            marker = '{{'.concat; slot.name, '}}'
-            result = replace-all; result, marker, slot.value
-        return result
-
-public function render-template string; shape string, slots list of template-slot
-    template = instance text-template; shape
-    return template.render; slots

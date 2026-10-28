@@ -20,23 +20,23 @@ public class converter
         if loaded.failed
             result = instance sink-result;
             result.failed = true
-            result.message = 'load failed: '.concat; loaded.message
+            result.message = 'load failed: ' + loaded.message
             return result
         validation = this.validator.validate; loaded.document
         if not validation.valid
             result = instance sink-result;
             result.failed = true
-            result.message = 'validation failed: '.concat; validation.messages[0]
+            result.message = 'validation failed: ' + validation.messages[0]
             return result
         rendered = this.renderer.render; loaded.document
         if rendered.failed
             result = instance sink-result;
             result.failed = true
-            result.message = 'render failed: '.concat; rendered.message
+            result.message = 'render failed: ' + rendered.message
             return result
         written = this.sink.write; output, rendered.content
         if written.failed
-            written.message = 'write failed: '.concat; written.message
+            written.message = 'write failed: ' + written.message
         return written
 
 public class pdf-converter
@@ -54,21 +54,21 @@ public class pdf-converter
         if loaded.failed
             result = instance sink-result;
             result.failed = true
-            result.message = 'load failed: '.concat; loaded.message
+            result.message = 'load failed: ' + loaded.message
             return result
         validation = this.validator.validate; loaded.document
         if not validation.valid
             result = instance sink-result;
             result.failed = true
-            result.message = 'validation failed: '.concat; validation.messages[0]
+            result.message = 'validation failed: ' + validation.messages[0]
             return result
         written = this.backend.write-pdf; loaded.document, output
         if written.failed
-            written.message = 'PDF conversion failed: '.concat; written.message
+            written.message = 'PDF conversion failed: ' + written.message
         return written
 
 function fail; message string
-    diagnostic = 'docs-converter: '.concat; message, '\n'
+    diagnostic = 'docs-converter: ' + message + '\n'
     errors = stderr;
     errors.write-all; (diagnostic.encode; utf8)
     exit; (make-exit-status; 1)
@@ -105,7 +105,7 @@ function main;
     else if format == 'json'
         renderer = instance json-renderer;
     else if format != 'markdown'
-        fail; ('unsupported output format: '.concat; format)
+        fail; ('unsupported output format: ' + format)
         return
     sink output-sink = instance file-sink;
     application = instance converter; source, validator, renderer, sink
