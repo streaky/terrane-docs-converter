@@ -42,7 +42,7 @@ public class converter
 public class pdf-converter
     source documentation-source = instance yaml-documentation-source;
     validator document-validator = instance book-validator;
-    backend pdf-backend = instance pdf-oxide-backend; (instance html-renderer; (instance plain-example-highlighter;))
+    backend pdf-backend = instance chromium-pdf-backend; (instance html-renderer; (instance plain-example-highlighter;))
 
     function construct; source documentation-source, validator document-validator, backend pdf-backend
         this.source = source
@@ -107,7 +107,7 @@ function main;
     if format == 'pdf'
         pdf-source documentation-source = source-value
         pdf-validator document-validator = instance book-validator;
-        pdf-backend-value pdf-backend = instance pdf-oxide-backend; (instance html-renderer; (instance plain-example-highlighter;))
+        pdf-backend-value pdf-backend = instance chromium-pdf-backend; (instance html-renderer; (instance plain-example-highlighter;))
         pdf-application = instance pdf-converter; pdf-source, pdf-validator, pdf-backend-value
         pdf-outcome = pdf-application.convert; supplied[1].text, supplied[2].text, selected
         if pdf-outcome.failed

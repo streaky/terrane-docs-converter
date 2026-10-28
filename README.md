@@ -12,6 +12,10 @@ The converter loads the format-1 YAML IR described by `manual/spec.md`, projects
 
 HTML is rendered from the semantic model rather than by round-tripping the whole publication through Markdown. Authored Markdown fields are converted as individual fragments, while IR identity, hierarchy, block kinds, example languages, and cross-reference links remain available to the HTML renderer.
 
+PDF uses that same HTML directly with Chromium's print engine: YAML IR → semantic model → HTML DOM → PDF. It never serializes the publication to Markdown. The former `pdf_oxide::Pdf::from_html` backend converted HTML to Markdown internally and could damage code/prose boundaries; it is no longer used. PDF output waits for embedded images/fonts, expands on-run response disclosures, preserves hidden responses as hidden, and wraps long preformatted lines for print.
+
+PDF generation requires an installed Chromium/Chrome executable. It is detected on the normal search path; set `CHROME=/absolute/path/to/chrome` when necessary. The converter does not download a browser, disable its sandbox, or fall back to a Markdown-based renderer. HTML, Markdown and JSON commands do not launch Chromium. The browser uses a temporary private profile; on Unix, keep `TMPDIR` short enough for Chromium's Unix-domain sockets (the normal `/tmp` default works).
+
 ## Usage
 
 ```text
@@ -38,6 +42,12 @@ Use a current Terrane compiler, then run:
 ```text
 terrane test .
 terrane build .
+```
+
+The end-to-end PDF regression checks real generated PDF text, including code/prose transitions, literal backticks, and response visibility. It requires Chromium/Chrome and Poppler's `pdftotext`; it explicitly skips when either is unavailable. To select the browser in the isolated test environment:
+
+```text
+terrane test . --tier end-to-end --argument /absolute/path/to/chrome --timeout 60s
 ```
 
 The Tokio pin must support the stable runtime-ID API used by Terrane's test runtime; the converter currently pins 1.53.0. Keep `terrane-dependencies.lock` in sync through normal Terrane builds rather than editing generated dependency state.
@@ -77,4 +87,4 @@ The application boundary is deliberately small:
 - `output-sink` owns textual delivery.
 - `example-highlighter` leaves syntax highlighting replaceable without coupling it to document loading.
 
-Bounded UTF-8 I/O and semantic-to-template context projection live beside the semantic model. The shared template package owns interpolation, iteration, conditionals, and escaping; the converter no longer maintains a slot-replacement engine. Narrow native helpers supply deterministic source discovery and CommonMark AST inspection/rendering. Publication validation, reference resolution, asset policy, document structure, and output policy remain Terrane code; PDF construction and byte serialization use the projected PDF dependency.
+Bounded UTF-8 I/O and semantic-to-template context projection live beside the semantic model. The shared template package owns interpolation, iteration, conditionals, and escaping; the converter no longer maintains a slot-replacement engine. Narrow native helpers supply deterministic source discovery and CommonMark AST inspection/rendering. Publication validation, reference resolution, asset policy, and document structure remain Terrane code. The native Chromium boundary owns the browser/tab lifetime, installs the finished HTML DOM, prints it, and atomically persists PDF bytes. This boundary is required because the current native projection exposes `Arc<Tab>` as opaque; it does not perform document conversion.

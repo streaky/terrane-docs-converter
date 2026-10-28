@@ -3,13 +3,14 @@ rust-toolchain = "pinned"
 
 [profile]
 name = "docs-converter"
-capabilities = ["filesystem", "process", "threads", "build"]
+capabilities = ["filesystem", "process", "threads", "networking", "build"]
 
 [namespaces]
 docs-converter = "src"
 
 [rust-modules]
 record_sources = "native/record_sources.rs"
+chromium_pdf = "native/chromium_pdf.rs"
 markdown_policy = "native/markdown_policy.rs"
 
 [terrane-dependencies.streaky.template]
@@ -20,10 +21,14 @@ tool = "streaky/template::template"
 args = ["--namespace", "generated/template/docs-converter", "--root", "templates", "--template", "document.html", "--template", "document.md"]
 declarations = ["/docs-converter::main"]
 
-[rust-dependencies.pdf-oxide]
-package = "pdf_oxide"
-version = "=0.3.78"
-effects = ["build"]
+[rust-dependencies.headless-chrome]
+package = "headless_chrome"
+version = "=1.0.22"
+effects = ["filesystem", "process", "threads", "networking", "build"]
+
+[rust-dependencies.tempfile]
+version = "=3.27.0"
+effects = ["filesystem"]
 
 [rust-dependencies.markdown]
 version = "=1.0.0"
@@ -40,4 +45,4 @@ unit = "tests/unit"
 integration = "tests/integration"
 
 [testing.profile]
-capabilities = ["filesystem", "process", "threads", "build"]
+capabilities = ["filesystem", "process", "threads", "networking", "build"]

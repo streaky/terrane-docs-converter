@@ -1,0 +1,114 @@
+namespace docs-converter
+
+from /core/testing import application-artifact, test-arguments, skip, fail as test-fail, assert-equal-string
+from /core/errors import throwable
+
+function test-pdf-preserves-code-and-prose-boundaries none throws throwable;
+    supplied = test-arguments;
+    configured string = ''
+    if supplied.length > 0 and supplied[0].is-text
+        configured = supplied[0].text
+    chrome string = rust
+        if configured.is_empty() {
+            headless_chrome::browser::default_executable()
+                .map(|path| path.to_string_lossy().into_owned())
+                .unwrap_or_default()
+        } else {
+            configured
+        }
+    if chrome == ''
+        skip; 'PDF regression requires Chromium/Chrome; pass --argument <executable>'
+    extractor bool = rust
+        std::process::Command::new("pdftotext").arg("-v").output().is_ok()
+    if not extractor
+        skip; 'PDF regression requires Poppler pdftotext'
+    artifact = application-artifact;
+    executable string = ''
+    if artifact != none
+        executable = artifact
+    else
+        test-fail; 'end-to-end application artifact was not supplied'
+        return none
+    problem string = rust
+        (|| -> Result<(), Box<dyn std::error::Error>> {
+            let directory = tempfile::tempdir()?;
+            std::fs::write(directory.path().join("manual.yaml"), "format: 1\npublication: {id: regression, kind: book}\ntitle: PDF regression\nlanding: book.regression\nnavigation:\n  - source: page.yaml\n    contents: []\n")?;
+            std::fs::write(directory.path().join("page.yaml"), r#"
+            format: 1
+            id: book.regression
+            kind: chapter
+            lifecycle: {status: current, stability: experimental, since: '0.1', deprecated-since: null, removed-in: null, replacement: null}
+            documentation:
+              status: complete
+              title: PDF regression
+              title-style: text
+              summary: ''
+              blocks:
+                - type: markdown
+                  markdown: BEFORE_NORMAL
+                - type: example
+                  id: command-and-output
+                  language: shell
+                  source: terrane run hello.trn
+                  response: {kind: stdout, language: text, display: shown, content: Hello from Terrane}
+                - type: markdown
+                  markdown: AFTER_RESPONSE_NORMAL
+                - type: example
+                  id: descriptive-name
+                  language: terrane
+                  source: completed-count = 3
+                - type: markdown
+                  markdown: AFTER_CODE_NORMAL
+                - type: example
+                  id: literal-backticks
+                  language: text
+                  source: literal `tick`
+                  response: {kind: text, language: text, display: on-run, content: ON_RUN_VISIBLE}
+                - type: example
+                  language: text
+                  source: hidden response example
+                  response: {kind: text, language: text, display: hidden, content: HIDDEN_RESPONSE_SENTINEL}
+                - type: markdown
+                  markdown: AFTER_LITERAL_NORMAL
+              sections: []
+              see-also: []
+            provenance: {specification: [], conformance: [], compiler: null}
+            "#)?;
+            let output = directory.path().join("book.pdf");
+            let mut command = std::process::Command::new(&executable);
+            command.arg("pdf").arg(directory.path()).arg(&output).env("CHROME", &chrome);
+            // The runner's deeply nested TMPDIR exceeds Chromium's Unix-domain
+            // socket path limit. Chromium still creates a private random profile.
+            if cfg!(unix) {
+                command.env("TMPDIR", "/tmp");
+            }
+            let converted = command.output()?;
+            if !converted.status.success() {
+                return Err(format!("PDF conversion failed: {}", String::from_utf8_lossy(&converted.stderr)).into());
+            }
+            let extracted = std::process::Command::new("pdftotext")
+                .arg("-layout").arg(&output).arg("-").output()?;
+            if !extracted.status.success() {
+                return Err(format!("PDF extraction failed: {}", String::from_utf8_lossy(&extracted.stderr)).into());
+            }
+            let text = String::from_utf8(extracted.stdout)?;
+            let lines: Vec<_> = text.lines().map(str::trim).filter(|line| !line.is_empty()).collect();
+            let expected = ["BEFORE_NORMAL", "terrane run hello.trn", "Hello from Terrane",
+                "AFTER_RESPONSE_NORMAL", "completed-count = 3", "AFTER_CODE_NORMAL",
+                "literal `tick`", "ON_RUN_VISIBLE", "AFTER_LITERAL_NORMAL"];
+            let mut next = 0;
+            for expected_line in expected {
+                let position = lines[next..].iter().position(|line| *line == expected_line)
+                    .ok_or_else(|| format!("missing or damaged PDF line: {expected_line}; extracted:\n{text}"))?;
+                next += position + 1;
+                if lines.iter().filter(|line| **line == expected_line).count() != 1 {
+                    return Err(format!("duplicated PDF line: {expected_line}").into());
+                }
+            }
+            if text.contains("HIDDEN_RESPONSE_SENTINEL") {
+                return Err("hidden response leaked into PDF".into());
+            }
+            Ok(())
+        })().err().map(|error| error.to_string()).unwrap_or_default()
+    assert-equal-string; problem, ''
+    return none

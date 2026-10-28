@@ -44,15 +44,6 @@ public class atomic-text-writer
         result.message = written.message
         return result
 
-public class atomic-bytes-writer
-    function write sink-result; output string, content bytes
-        result = instance sink-result;
-        authority = filesystem-capability;
-        written = filesystem-write-atomic; authority, (instance path; output), content
-        result.failed = written.failed
-        result.message = written.message
-        return result
-
 public class file-sink implements output-sink
     writer atomic-text-writer = instance atomic-text-writer;
 
