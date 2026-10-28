@@ -1,0 +1,86 @@
+namespace docs-converter
+
+from /core/collections import list, range
+from /core/documents import document-value
+
+function positive-ir-integer int throws ir-error; value document-value, location string
+    if value.kind != 'integer'
+        throw ir-error; (location + ': expected a positive integer')
+    result int = 0
+    for byte in (value.scalar.encode; utf8)
+        if byte < 48 or byte > 57
+            throw ir-error; (location + ': expected a positive integer')
+        result = result * 10 + (byte - 48)
+    if result == 0
+        throw ir-error; (location + ': expected a positive integer')
+    return result
+
+function source-line-count int; source string
+    if source == ''
+        return 0
+    count = (source.find.count; '\n') + 1
+    if source.contains.end; '\n'
+        count = count - 1
+    return count
+
+function example-source-text string; source document-value
+    if source.kind == 'string'
+        return source.scalar
+    return document-text; source, 'text'
+
+function validate-example-details none throws ir-error; value ref document-value, location string
+    source = document-field; value, 'source'
+    files = document-field; value, 'files'
+    mode = document-text; value, 'mode', 'illustrative'
+    if not (contains-id; (list; 'illustrative', 'check', 'build', 'run', 'reject'), mode)
+        throw ir-error; (location + '.mode: expected illustrative, check, build, run, or reject')
+    language = document-text; value, 'language', (document-text; source, 'language', 'text')
+    if source.kind == 'map'
+        source-language = document-text; source, 'language'
+        if language != source-language
+            throw ir-error; (location + '.source.language: conflicts with example language')
+    if language != 'terrane' and mode != 'illustrative'
+        throw ir-error; (location + '.mode: non-Terrane examples must be illustrative')
+    timeout = document-field; value, 'timeout-ms'
+    if timeout.kind != 'none'
+        positive-ir-integer; timeout, location + '.timeout-ms'
+    file-paths list of string = list;
+    for project-index in (range; 0, (files.length;))
+        file = (files.item; project-index).value
+        name = relative-source; (document-text; file, 'path')
+        if contains-id; file-paths, name
+            throw ir-error; (location + '.files: duplicate path ' + name)
+        file-paths.append; name
+    entry = document-text; value, 'entry'
+    if files.kind == 'list'
+        if entry == '' or not (contains-id; file-paths, entry)
+            throw ir-error; (location + '.entry: must name one of the project files')
+    else if entry != ''
+        throw ir-error; (location + '.entry: only multi-file examples have an entry path')
+    annotations = document-field; value, 'annotations'
+    annotation-ids list of string = list;
+    for annotation-index in (range; 0, (annotations.length;))
+        annotation = (annotations.item; annotation-index).value
+        name = document-text; annotation, 'id'
+        if name == '' or (contains-id; annotation-ids, name)
+            throw ir-error; (location + '.annotations: empty or duplicate annotation id ' + name)
+        annotation-ids.append; name
+        filename = document-text; annotation, 'file'
+        annotated-source = example-source-text; source
+        if files.kind == 'list'
+            if filename == '' or not (contains-id; file-paths, filename)
+                throw ir-error; (location + '.annotations.file: must name a project file')
+            file-index int = 0
+            while file-index < (files.length;)
+                file = (files.item; file-index).value
+                if (document-text; file, 'path') == filename
+                    annotated-source = document-text; file, 'source'
+                file-index = file-index + 1
+        else if filename != ''
+            throw ir-error; (location + '.annotations.file: omit file for single-source examples')
+        lines = document-field; annotation, 'lines'
+        start = positive-ir-integer; (document-field; lines, 'start'), location + '.annotations.lines.start'
+        end = positive-ir-integer; (document-field; lines, 'end'), location + '.annotations.lines.end'
+        if start > end or end > (source-line-count; annotated-source)
+            throw ir-error; (location + '.annotations.lines: range must be ordered and within the original source')
+    return none

@@ -8,6 +8,10 @@ capabilities = ["filesystem", "process", "threads", "build"]
 [namespaces]
 docs-converter = "src"
 
+[rust-modules]
+record_sources = "native/record_sources.rs"
+markdown_policy = "native/markdown_policy.rs"
+
 [terrane-dependencies.streaky.template]
 path = "../../packages/template"
 

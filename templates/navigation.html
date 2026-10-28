@@ -1,0 +1,1 @@
+{% if node.leaf %}<li>{% if node.planned %}<span>{% if node.number %}{{ node.number }}. {% endif %}{{ node.title }}</span>{% else %}<a href="{{ node.url }}">{% if node.number %}{{ node.number }}. {% endif %}{{ node.title }}</a>{% endif %}</li>{% endif %}{% if node.group %}<li><span>{{ node.title }}</span><ul>{% endif %}{% if node.close %}</ul></li>{% endif %}

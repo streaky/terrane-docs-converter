@@ -1,0 +1,119 @@
+namespace docs-converter
+
+from /core/collections import list, map, range
+from /core/documents import document-value
+from /core/errors import throwable
+from /streaky/template import template-value, text-value, bool-value, list-value, object-value
+
+function text-pair template-value; name string, value string
+    fields map of string, template-value = map;
+    fields.set; 'name', (text-value; name)
+    fields.set; 'value', (text-value; value)
+    return object-value; fields
+
+function typed-display string; value document-value
+    if value.kind == 'string'
+        return value.scalar
+    return document-text; value, 'display'
+
+function callable-context template-value throws throwable; document ref semantic-document, record ref semantic-record, signature ref document-value, documentation ref document-value, html bool
+    fields map of string, template-value = map;
+    fields.set; 'id', (text-value; (local-anchor; record, ('signature-' + (document-text; signature, 'id'))))
+    fields.set; 'display', (text-value; (document-text; signature, 'display'))
+    fields.set; 'form', (text-value; (document-text; signature, 'form'))
+    fields.set; 'summary', (text-value; (render-prose; document, record, (document-text; documentation, 'summary'), html))
+    parameters list of template-value = list;
+    raw-parameters = document-field; signature, 'parameters'
+    descriptions = document-field; documentation, 'parameters'
+    for parameter-index in (range; 0, (raw-parameters.length;))
+        parameter = (raw-parameters.item; parameter-index).value
+        data map of string, template-value = map;
+        data.set; 'name', (text-value; (document-text; parameter, 'name'))
+        data.set; 'type', (text-value; (typed-display; (document-field; parameter, 'type')))
+        data.set; 'mode', (text-value; (document-text; parameter, 'mode'))
+        data.set; 'passing', (text-value; (document-text; parameter, 'passing'))
+        data.set; 'default', (text-value; (document-text; parameter, 'default'))
+        data.set; 'description', (text-value; (render-prose; document, record, (document-text; descriptions, (document-text; parameter, 'id')), html))
+        parameters.append; (object-value; data)
+    fields.set; 'parameters', (list-value; parameters)
+    returns = document-field; signature, 'returns'
+    fields.set; 'returns', (text-value; (typed-display; (document-field; returns, 'type')))
+    fields.set; 'returns-description', (text-value; (render-prose; document, record, (document-text; documentation, 'returns'), html))
+    throws list of template-value = list;
+    raw-throws = document-field; signature, 'throws'
+    throw-descriptions = document-field; documentation, 'throws'
+    for failure-index in (range; 0, (raw-throws.length;))
+        failure = (raw-throws.item; failure-index).value
+        data map of string, template-value = map;
+        data.set; 'type', (text-value; (typed-display; (document-field; failure, 'type')))
+        data.set; 'description', (text-value; (render-prose; document, record, (document-text; throw-descriptions, (document-text; failure, 'id')), html))
+        throws.append; (object-value; data)
+    fields.set; 'throws', (list-value; throws)
+    details list of template-value = list;
+    receiver = document-field; signature, 'receiver'
+    if receiver.kind != 'none'
+        details.append; (text-pair; 'receiver', receiver.encoded)
+    contracts = document-field; signature, 'contracts'
+    for contract-index in (range; 0, (contracts.length;))
+        key = contracts.key; contract-index
+        value = document-field; contracts, key
+        details.append; (text-pair; key, value.scalar)
+    fields.set; 'details', (list-value; details)
+    ensures list of template-value = list;
+    raw-ensures = document-field; documentation, 'ensures'
+    for ensure-index in (range; 0, (raw-ensures.length;))
+        ensures.append; (text-value; (render-prose; document, record, (raw-ensures.item; ensure-index).value.scalar, html))
+    fields.set; 'ensures', (list-value; ensures)
+    return object-value; fields
+
+function surface-context template-value throws throwable; document ref semantic-document, record ref semantic-record, html bool
+    surface = document-field; record.ir, 'surface'
+    fields map of string, template-value = map;
+    details list of template-value = list;
+    relationships list of template-value = list;
+    signatures list of template-value = list;
+    extras list of template-value = list;
+    if surface.kind == 'string'
+        details.append; (text-pair; 'surface', surface.scalar)
+    else if surface.kind == 'map'
+        index int = 0
+        while index < (surface.length;)
+            key = surface.key; index
+            value = document-field; surface, key
+            if key == 'owner' or key == 'namespace' or key == 'extends' or key == 'implements' or key == 'uses'
+                targets list of string = list;
+                if value.kind == 'string'
+                    targets.append; value.scalar
+                else if value.kind == 'list'
+                    item int = 0
+                    while item < (value.length;)
+                        targets.append; (value.item; item).value.scalar
+                        item = item + 1
+                for target in targets
+                    relation map of string, template-value = map;
+                    relation.set; 'name', (text-value; key)
+                    relation.set; 'title', (text-value; (reference-label; document, record, target))
+                    relation.set; 'url', (text-value; (reference-url; document, record, target))
+                    relationships.append; (object-value; relation)
+            else if key == 'signatures'
+                documentation = document-field; record.ir, 'documentation'
+                callable-docs = document-field; documentation, 'callables'
+                item int = 0
+                while item < (value.length;)
+                    signature = (value.item; item).value
+                    descriptions = document-field; callable-docs, (document-text; signature, 'id')
+                    signatures.append; (callable-context; document, record, signature, descriptions, html)
+                    item = item + 1
+            else if key == 'value-type'
+                details.append; (text-pair; 'type', (typed-display; value))
+            else if value.kind == 'map' or value.kind == 'list'
+                extras.append; (text-pair; key, value.encoded)
+            else if value.kind != 'none'
+                details.append; (text-pair; key, value.scalar)
+            index = index + 1
+    fields.set; 'details', (list-value; details)
+    fields.set; 'relationships', (list-value; relationships)
+    fields.set; 'signatures', (list-value; signatures)
+    fields.set; 'extras', (list-value; extras)
+    fields.set; 'visible', (bool-value; surface.kind != 'none')
+    return object-value; fields

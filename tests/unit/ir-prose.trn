@@ -1,0 +1,40 @@
+namespace docs-converter
+
+from /core/collections import list
+from /core/testing import assert, deny, test-failure
+from /core/errors import throwable
+
+function expect-prose-error none throws test-failure; source string
+    caught bool = false
+    try
+        validate-markdown-prose; source, 'test'
+    catch ir-error as failure
+        assert; (failure.message.contains; 'test:')
+        caught = true
+    assert; caught
+    return none
+
+function test-strict-prose-rejects-structural-and-unsafe-content none throws test-failure;
+    for source in (list; '# heading', '~~~text\nsource\n~~~', '<script>alert(1)</script>', '[bad](javascript:alert(1))', '![image](asset.png)', '| A | B |\n|---|---|\n|x|y|')
+        expect-prose-error; source
+    return none
+
+function test-references-ignore-code-but-resolve-prose none throws throwable;
+    record = instance semantic-record; 'guide', 'topic', 'Guide', '', ''
+    document = instance semantic-document; 'Publication', 'reference', 'reference', 'guide'
+    document.registry.append; record
+    document.records.append; record
+    rendered = render-prose; document, record, '`[[missing]]` and [[guide]]', true
+    assert; (rendered.contains; '<code>[[missing]]</code>')
+    assert; (rendered.contains; '<a href="#guide">Guide</a>')
+    return none
+
+function test-exercise-fences-do-not-resolve-code-references none throws throwable;
+    record = instance semantic-record; 'guide', 'topic', 'Guide', '', ''
+    document = instance semantic-document; 'Publication', 'reference', 'reference', 'guide'
+    document.registry.append; record
+    document.records.append; record
+    rendered = render-prose; document, record, '~~~text\n[[missing]]\n~~~\n\n[[guide]]', true, true
+    assert; (rendered.contains; '<code class="language-text">[[missing]]')
+    assert; (rendered.contains; '<a href="#guide">Guide</a>')
+    return none

@@ -1,0 +1,177 @@
+namespace docs-converter
+
+from /core/collections import list
+from /core/codecs import encode-base64
+from /core/errors import throwable
+from /core/filesystem/paths import path, path-parent, join-path, normalise-path
+
+function svg-space bool; byte uint8
+    return byte == 32 or byte == 9 or byte == 10 or byte == 13
+
+function svg-name-end int; raw ref bytes, start int
+    index = start
+    while index < raw.length and not (svg-space; raw[index]) and raw[index] != 47 and raw[index] != 62 and raw[index] != 61
+        index = index + 1
+    return index
+
+function safe-svg-value none throws ir-error; name string, value string
+    lowered = value.lower;
+    if (name.contains.start; 'on') or name == 'xml:base'
+        throw ir-error; ('unsafe SVG attribute: ' + name)
+    if name == 'href' or name == 'xlink:href'
+        if not (value.contains.start; '#') or (value.contains; '&') or (value.contains; '\\')
+            throw ir-error; 'SVG references must be local fragment IDs'
+    for marker in (list; 'javascript:', 'data:', '@import', 'expression(', '-moz-binding', 'behavior:')
+        if lowered.contains; marker
+            throw ir-error; 'active SVG attribute content is not allowed'
+    if (value.contains; '\\') or (value.contains; '&')
+        throw ir-error; 'escaped or entity-encoded SVG attribute values are not allowed'
+    pieces = lowered.split; 'url('
+    index int = 1
+    while index < pieces.length
+        reference = pieces[index].trim.start;
+        reference = (reference.trim.start; '"').trim.start; '\''
+        if not (reference.contains.start; '#')
+            throw ir-error; 'SVG URL references must be local fragments'
+        index = index + 1
+    return none
+
+function validate-svg none throws throwable; content ref bytes
+    raw = content
+    allowed list of string = list; 'svg', 'g', 'defs', 'symbol', 'use', 'path', 'rect', 'circle', 'ellipse', 'line', 'polyline', 'polygon', 'text', 'tspan', 'textpath', 'title', 'desc', 'clippath', 'mask', 'lineargradient', 'radialgradient', 'stop', 'pattern', 'marker', 'filter', 'fegaussianblur', 'feoffset', 'fecolormatrix', 'feblend', 'fecomposite', 'feflood', 'femerge', 'femergenode', 'femorphology', 'feturbulence', 'fedisplacementmap', 'fecomponenttransfer', 'fefuncr', 'fefuncg', 'fefuncb', 'fefunca'
+    index int = 0
+    root-seen bool = false
+    hierarchy string = ''
+    while index < raw.length
+        if raw[index] != 60
+            index = index + 1
+        else
+            index = index + 1
+            if index >= raw.length
+                throw ir-error; 'unterminated SVG element'
+            if raw[index] == 33
+                if index + 2 < raw.length and raw[index + 1] == 45 and raw[index + 2] == 45
+                    index = index + 3
+                    while index + 2 < raw.length and not (raw[index] == 45 and raw[index + 1] == 45 and raw[index + 2] == 62)
+                        index = index + 1
+                    if index + 2 >= raw.length
+                        throw ir-error; 'unterminated SVG comment'
+                    index = index + 3
+                else
+                    throw ir-error; 'SVG declarations, entities, and CDATA are not allowed'
+            else if raw[index] == 63
+                start = index + 1
+                while index + 1 < raw.length and not (raw[index] == 63 and raw[index + 1] == 62)
+                    index = index + 1
+                if index + 1 >= raw.length or not ((text-fragment; raw, start, index).contains.start; 'xml ')
+                    throw ir-error; 'SVG processing instructions are not allowed'
+                if root-seen
+                    throw ir-error; 'XML declaration must precede the SVG root'
+                index = index + 2
+            else
+                closing = raw[index] == 47
+                if closing
+                    index = index + 1
+                end = svg-name-end; raw, index
+                name = (text-fragment; raw, index, end).lower;
+                if not (contains-id; allowed, name)
+                    throw ir-error; ('unsupported or active SVG element: ' + name)
+                if not root-seen
+                    if closing or name != 'svg'
+                        throw ir-error; 'SVG asset requires an svg root'
+                    root-seen = true
+                else if hierarchy == ''
+                    throw ir-error; 'SVG asset contains more than one root'
+                index = end
+                self-closing bool = false
+                while index < raw.length and raw[index] != 62
+                    if svg-space; raw[index]
+                        index = index + 1
+                    else if raw[index] == 47
+                        self-closing = true
+                        index = index + 1
+                        if index >= raw.length or raw[index] != 62
+                            throw ir-error; 'malformed self-closing SVG element'
+                    else
+                        if closing
+                            throw ir-error; 'SVG closing elements cannot have attributes'
+                        end = svg-name-end; raw, index
+                        attribute = (text-fragment; raw, index, end).lower;
+                        if end == index
+                            throw ir-error; 'malformed SVG attribute'
+                        index = end
+                        while index < raw.length and (svg-space; raw[index])
+                            index = index + 1
+                        if index >= raw.length or raw[index] != 61
+                            throw ir-error; 'SVG attributes require quoted values'
+                        index = index + 1
+                        while index < raw.length and (svg-space; raw[index])
+                            index = index + 1
+                        if index >= raw.length or (raw[index] != 34 and raw[index] != 39)
+                            throw ir-error; 'SVG attributes require quoted values'
+                        quote = raw[index]
+                        index = index + 1
+                        start = index
+                        while index < raw.length and raw[index] != quote
+                            if raw[index] == 60
+                                throw ir-error; 'raw opening bracket in SVG attribute'
+                            index = index + 1
+                        if index >= raw.length
+                            throw ir-error; 'unterminated SVG attribute'
+                        safe-svg-value; attribute, (text-fragment; raw, start, index)
+                        index = index + 1
+                if index >= raw.length
+                    throw ir-error; 'unterminated SVG element'
+                index = index + 1
+                if closing
+                    suffix = '/' + name
+                    if not (hierarchy.contains.end; suffix)
+                        throw ir-error; 'mismatched SVG closing element'
+                    hierarchy = hierarchy.trim.end; suffix
+                else if not self-closing
+                    hierarchy = hierarchy + '/' + name
+    if not root-seen or hierarchy != ''
+        throw ir-error; 'SVG root is missing or unclosed'
+    return none
+
+function publication-image-data-url string throws throwable; record ref semantic-record, asset string
+    relative = relative-source; asset
+    data = publication-bytes; record.source-root, relative
+    lowered = relative.lower;
+    mime string = ''
+    if lowered.contains.end; '.svg'
+        validate-svg; data
+        mime = 'image/svg+xml'
+    else if lowered.contains.end; '.png'
+        if data.length < 8 or data[0] != 137 or data[1] != 80 or data[2] != 78 or data[3] != 71 or data[4] != 13 or data[5] != 10 or data[6] != 26 or data[7] != 10
+            throw ir-error; (asset + ': invalid PNG signature')
+        mime = 'image/png'
+    else if (lowered.contains.end; '.jpg') or (lowered.contains.end; '.jpeg')
+        if data.length < 3 or data[0] != 255 or data[1] != 216 or data[2] != 255
+            throw ir-error; (asset + ': invalid JPEG signature')
+        mime = 'image/jpeg'
+    else if lowered.contains.end; '.gif'
+        if data.length < 6 or ((text-fragment; data, 0, 6) != 'GIF87a' and (text-fragment; data, 0, 6) != 'GIF89a')
+            throw ir-error; (asset + ': invalid GIF signature')
+        mime = 'image/gif'
+    else if lowered.contains.end; '.webp'
+        if data.length < 12 or (text-fragment; data, 0, 4) != 'RIFF' or (text-fragment; data, 8, 12) != 'WEBP'
+            throw ir-error; (asset + ': invalid WebP signature')
+        mime = 'image/webp'
+    else
+        throw ir-error; (asset + ': unsupported image format')
+    return 'data:' + mime + ';base64,' + (encode-base64; data, false, true)
+
+function image-data-url string throws throwable; record ref semantic-record, asset string
+    return publication-image-data-url; record, ('assets/' + (relative-source; asset))
+
+function legacy-image-data-url string throws throwable; record ref semantic-record, asset string
+    if asset == '' or (asset.contains.start; '/') or (asset.contains; '\\') or (asset.contains; ':') or (asset.contains; '?') or (asset.contains; '#') or (asset.contains; '%')
+        throw ir-error; ('legacy image must use an unencoded local asset path: ' + asset)
+    for byte in (asset.encode; utf8)
+        if byte < 32 or byte == 127
+            throw ir-error; 'control character in a legacy image path'
+    directory = path-parent; (instance path; record.source-path)
+    joined = join-path; directory, (instance path; asset)
+    relative = (normalise-path; joined).text
+    return publication-image-data-url; record, relative

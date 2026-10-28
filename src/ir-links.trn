@@ -1,0 +1,189 @@
+namespace docs-converter
+
+from /core/collections import list, range
+from /core/codecs import bytes-from-octets
+from /core/errors import throwable
+from /core/documents import document-value
+
+class reference-destination
+    publication string = ''
+    page string = ''
+    anchor string = ''
+    display-label string = ''
+    code-label bool = false
+
+
+function local-anchor string; record ref semantic-record, id string
+    if record.source-root == ''
+        return id
+    return record.id + ':' + id
+
+function block-anchor string; record ref semantic-record, block ref semantic-block
+    if block.id == ''
+        return ''
+    if block.kind == 'rule' or block.kind == 'term'
+        return block.id
+    return local-anchor; record, block.id
+
+function record-blocks list of semantic-block; record ref semantic-record
+    blocks = record.blocks
+    for section in record.sections
+        for block in section.blocks
+            blocks.append; block
+    return blocks
+
+function find-reference reference-destination throws ir-error; document ref semantic-document, current ref semantic-record, target string
+    if target == ''
+        throw ir-error; (current.id + ': empty manual reference')
+    parts = target.split; '#'
+    if parts.length > 2 or parts[0] == ''
+        throw ir-error; (current.id + ': malformed manual reference ' + target)
+    sought = parts[0]
+    local string = ''
+    if parts.length == 2
+        local = parts[1]
+        if local == ''
+            throw ir-error; (current.id + ': empty local reference in ' + target)
+    for page in document.registry
+        if page.id == sought
+            destination = instance reference-destination;
+            destination.publication = page.publication-id
+            destination.page = page.id
+            destination.anchor = page.id
+            destination.display-label = page.title
+            documentation = document-field; page.ir, 'documentation'
+            destination.code-label = (document-text; documentation, 'title-style') == 'code'
+            if local == ''
+                return destination
+            for section in page.sections
+                if section.id == local
+                    destination.anchor = local-anchor; page, local
+                    destination.display-label = section.title
+                    return destination
+            for block in (record-blocks; page)
+                if block.id == local
+                    destination.anchor = block-anchor; page, block
+                    destination.display-label = block.title
+                    if destination.display-label == ''
+                        destination.display-label = block.id
+                    return destination
+                annotations = document-field; block.ir, 'annotations'
+                index int = 0
+                while index < (annotations.length;)
+                    annotation = (annotations.item; index).value
+                    if (document-text; annotation, 'id') == local
+                        destination.anchor = local-anchor; page, local
+                        destination.display-label = local
+                        return destination
+                    index = index + 1
+            throw ir-error; (current.id + ': unresolved local reference ' + target)
+        if local == ''
+            for block in (record-blocks; page)
+                if (block.kind == 'rule' or block.kind == 'term') and block.id == sought
+                    destination = instance reference-destination;
+                    destination.publication = page.publication-id
+                    destination.page = page.id
+                    destination.anchor = block.id
+                    destination.display-label = block.id
+                    destination.code-label = block.kind == 'rule'
+                    if block.kind == 'term'
+                        destination.display-label = document-text; block.ir, 'name', block.id
+                    return destination
+    throw ir-error; (current.id + ': unresolved manual reference ' + target)
+
+function destination-url string; document ref semantic-document, destination ref reference-destination
+    for page in document.records
+        if page.id == destination.page
+            return '#' + destination.anchor
+    return destination.publication + '.html#' + destination.anchor
+
+function reference-url string throws ir-error; document ref semantic-document, record ref semantic-record, target string
+    destination = find-reference; document, record, target
+    return destination-url; document, destination
+
+function reference-label string throws ir-error; document ref semantic-document, record ref semantic-record, target string
+    return (find-reference; document, record, target).display-label
+
+function escaped-link-label string; text string
+    return text.replace; (list; '\\', '[', ']', '*', '_', '`', '&', '<', '>'), (list; '\\\\', '\\[', '\\]', '\\*', '\\_', '\\`', '&amp;', '&lt;', '&gt;')
+
+
+function register-local none throws ir-error; identities list of string, id string, page string
+    if id != '' and (contains-id; identities, id)
+        throw ir-error; (page + ': duplicate local id ' + id)
+    return none
+
+
+function validate-surface-references none throws ir-error; document ref semantic-document, record ref semantic-record, value ref document-value
+    if value.kind == 'map'
+        index int = 0
+        while index < (value.length;)
+            key = value.key; index
+            child = document-field; value, key
+            if (key == 'entity' or key == 'owner' or key == 'namespace') and child.kind == 'string'
+                find-reference; document, record, child.scalar
+            else if key == 'extends' or key == 'implements' or key == 'uses'
+                item int = 0
+                while item < (child.length;)
+                    find-reference; document, record, (child.item; item).value.scalar
+                    item = item + 1
+            else
+                validate-surface-references; document, record, child
+            index = index + 1
+    else if value.kind == 'list'
+        index int = 0
+        while index < (value.length;)
+            child = (value.item; index).value
+            validate-surface-references; document, record, child
+            index = index + 1
+    return none
+
+function validate-publication-graph none throws throwable; document ref semantic-document
+    ids list of string = list;
+    for record in document.registry
+        if contains-id; ids, record.id
+            throw ir-error; ('duplicate global record id: ' + record.id)
+        ids.append; record.id
+    for plan in document.reserved
+        if contains-id; ids, plan.id
+            throw ir-error; ('duplicate planned global id: ' + plan.id)
+        ids.append; plan.id
+    for record in document.registry
+        locals list of string = list;
+        for section in record.sections
+            register-local; locals, section.id, record.id
+            locals.append; section.id
+        for block in (record-blocks; record)
+            register-local; locals, block.id, record.id
+            if block.id != ''
+                locals.append; block.id
+            if block.kind == 'rule' or block.kind == 'term'
+                if contains-id; ids, block.id
+                    throw ir-error; ('duplicate global rule or term id: ' + block.id)
+                ids.append; block.id
+            if block.kind == 'image'
+                image-data-url; record, (document-text; block.ir, 'asset')
+            annotations = document-field; block.ir, 'annotations'
+            index int = 0
+            while index < (annotations.length;)
+                annotation = (annotations.item; index).value
+                annotation-id = document-text; annotation, 'id'
+                register-local; locals, annotation-id, record.id
+                locals.append; annotation-id
+                index = index + 1
+        documentation = document-field; record.ir, 'documentation'
+        surface = document-field; record.ir, 'surface'
+        validate-prose-fields; document, record, documentation
+        validate-surface-references; document, record, surface
+        if record.source-path.contains.end; '.md'
+            for block in (record-blocks; record)
+                linked-prose; document, record, block.body, true
+        for target in record.related
+            find-reference; document, record, target
+    landing-found bool = false
+    for record in document.records
+        if record.id == document.landing
+            landing-found = true
+    if not landing-found
+        throw ir-error; ('landing does not identify a navigated record: ' + document.landing)
+    return none

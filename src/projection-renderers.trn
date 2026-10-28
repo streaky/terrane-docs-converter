@@ -57,8 +57,22 @@ public class json-renderer implements document-renderer
             sections = sections + ']'
             blocks = json-block-list; record.blocks
             related = json-string-list; record.related
-            records = records + '{"id":' + (json-string; record.id) + ',"kind":' + (json-string; record.kind) + ',"title":' + (json-string; record.title) + ',"summary":' + (json-string; record.summary) + ',"number":' + (json-string; record.number) + ',"blocks":' + blocks + ',"sections":' + sections + ',"related":' + related + ',"ir":' + record.ir-json + '}'
+            records = records + '{"id":' + (json-string; record.id) + ',"kind":' + (json-string; record.kind) + ',"title":' + (json-string; record.title) + ',"summary":' + (json-string; record.summary) + ',"number":' + (json-string; record.number) + ',"publication":' + (json-string; record.publication-id) + ',"source":' + (json-string; record.source-path) + ',"blocks":' + blocks + ',"sections":' + sections + ',"related":' + related + ',"ir":' + record.ir-json + '}'
             record-index = record-index + 1
         records = records + ']'
-        result.content = '{"format":1,"title":' + (json-string; document.title) + ',"publication":{"id":' + (json-string; document.publication-id) + ',"kind":' + (json-string; document.publication-kind) + '},"landing":' + (json-string; document.landing) + ',"records":' + records + '}\n'
+        registry = instance prose-buffer;
+        registry.append; '['
+        emitted int = 0
+        for entry in document.registry
+            selected bool = false
+            for record in document.records
+                if record.id == entry.id
+                    selected = true
+            if not selected
+                if emitted > 0
+                    registry.append; ','
+                registry.append; ('{"id":' + (json-string; entry.id) + ',"publication":' + (json-string; entry.publication-id) + ',"source":' + (json-string; entry.source-path) + ',"ir":' + entry.ir-json + '}')
+                emitted = emitted + 1
+        registry.append; ']'
+        result.content = '{"format":1,"title":' + (json-string; document.title) + ',"publication":{"id":' + (json-string; document.publication-id) + ',"kind":' + (json-string; document.publication-kind) + '},"landing":' + (json-string; document.landing) + ',"imports":' + (json-string-list; document.imports) + ',"manifest":' + document.ir.encoded + ',"records":' + records + ',"registry":' + (registry.text;) + '}\n'
         return result

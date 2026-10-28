@@ -1,6 +1,7 @@
 namespace docs-converter
 
 from /core/collections import list
+from /core/documents import document-value, make-document-none
 
 public class semantic-block
     kind string = 'markdown'
@@ -11,8 +12,9 @@ public class semantic-block
     source string = ''
     response string = ''
     since string = ''
-    evidence list of string = list; ''
+    evidence list of string
     ir-json string = 'null'
+    ir document-value = make-document-none;
 
     function construct; kind string, id string, title string, language string, body string, source string, response string
         this.kind = kind
@@ -22,20 +24,19 @@ public class semantic-block
         this.body = body
         this.source = source
         this.response = response
-        this.evidence.clear;
 
 public class semantic-section
     id string = ''
     title string = ''
     depth int = 1
-    blocks list of semantic-block = list; (instance semantic-block; 'markdown', '', '', '', '', '', '')
+    blocks list of semantic-block
     ir-json string = 'null'
+    ir document-value = make-document-none;
 
     function construct; id string, title string, depth int
         this.id = id
         this.title = title
         this.depth = depth
-        this.blocks.clear;
 
 public class semantic-record
     id string = ''
@@ -43,10 +44,15 @@ public class semantic-record
     title string = ''
     summary string = ''
     number string = ''
-    blocks list of semantic-block = list; (instance semantic-block; 'markdown', '', '', '', '', '', '')
-    sections list of semantic-section = list; (instance semantic-section; '', '', 1)
-    related list of string = list; ''
+    blocks list of semantic-block
+    sections list of semantic-section
+    related list of string
     ir-json string = 'null'
+    ir document-value = make-document-none;
+    source-root string = ''
+    source-path string = ''
+    publication-id string = 'reference'
+    groups list of string
 
     function construct; id string, kind string, title string, summary string, number string
         this.id = id
@@ -54,9 +60,14 @@ public class semantic-record
         this.title = title
         this.summary = summary
         this.number = number
-        this.blocks.clear;
-        this.sections.clear;
-        this.related.clear;
+
+class reserved-page
+    id string = ''
+    publication string = ''
+
+    function construct; id string, publication string
+        this.id = id
+        this.publication = publication
 
 public class semantic-document
     format int = 1
@@ -64,14 +75,20 @@ public class semantic-document
     publication-id string = ''
     publication-kind string = 'reference'
     landing string = ''
-    records list of semantic-record = list; (instance semantic-record; '', 'topic', '', '', '')
+    records list of semantic-record
+    registry list of semantic-record
+    imports list of string
+    sequence list of string
+    reserved list of reserved-page
+    source-root string = ''
+    ir document-value = make-document-none;
+    validated bool = false
 
     function construct; title string, publication-id string, publication-kind string, landing string
         this.title = title
         this.publication-id = publication-id
         this.publication-kind = publication-kind
         this.landing = landing
-        this.records.clear;
 
 public class load-result
     failed bool = false
@@ -80,10 +97,7 @@ public class load-result
 
 public class validation-result
     valid bool = true
-    messages list of string = list; ''
-
-    function construct;
-        this.messages.clear;
+    messages list of string
 
     mutable function reject; message string
         this.valid = false

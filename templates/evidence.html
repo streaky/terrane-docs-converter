@@ -1,1 +1,1 @@
-{% if block.evidence %}<aside class="evidence"><h5>Evidence</h5><ul>{% for target in block.evidence %}<li><a href="#{{ target }}">{{ target }}</a></li>{% endfor %}</ul></aside>{% endif %}
+{% if block.evidence %}<aside class="evidence"><h5>Evidence</h5><ul>{% for target in block.evidence %}<li><code>{{ target }}</code></li>{% endfor %}</ul></aside>{% endif %}

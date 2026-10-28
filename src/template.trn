@@ -1,15 +1,15 @@
 namespace docs-converter
 
 from /core/collections import list, map
+from /core/documents import document-value
 from /core/errors import throwable
 from /streaky/template import template-engine, template-value, text-value, bool-value, list-value, object-value
-from /deps/markdown import Options as markdown-options, to_html_with_options as to-html-with-options
-from /deps/markdown/message import Message as markdown-message
 
-function markdown-html string throws markdown-message; source string
-    return to-html-with-options; source, (markdown-options::gfm;)
+private function markdown-html string; source string
+    return rust
+        crate::markdown_policy::html(&source)
 
-function template-strings template-value; values ref (list of string)
+function template-strings template-value; values list of string
     items list of template-value = list;
     for value in values
         items.append; (text-value; value)
@@ -18,84 +18,167 @@ function template-strings template-value; values ref (list of string)
 function heading-marker string; depth int
     marker string = ''
     index int = 0
-    while index < depth
+    while index < depth and index < 6
         marker = marker + '#'
         index = index + 1
     return marker
 
-function template-blocks template-value throws throwable; blocks ref (list of semantic-block), highlighter ref example-highlighter, html bool
-    items list of template-value = list;
-    for block in blocks
+function close-context template-value; count int
+    closes list of template-value = list;
+    index int = 0
+    while index < count
+        closes.append; (bool-value; true)
+        index = index + 1
+    return list-value; closes
+
+function navigation-context list of template-value throws ir-error; document ref semantic-document, nodes document-value
+    entries list of template-value = list;
+    index int = 0
+    while index < (nodes.length;)
+        node = (nodes.item; index).value
+        source = document-text; node, 'source'
+        plan = document-field; node, 'planned'
         fields map of string, template-value = map;
-        fields.set; 'example', (bool-value; block.kind == 'example')
-        body = block.body
-        if html
-            body = markdown-html; body
-            fields.set; 'id', (text-value; block.id)
-            fields.set; 'kind', (text-value; block.kind)
-            fields.set; 'since', (text-value; block.since)
-            fields.set; 'evidence', (template-strings; block.evidence)
-            element = 'div'
-            if block.kind == 'note' or block.kind == 'admonition'
-                element = 'aside'
-            fields.set; 'element', (text-value; element)
-        else
-            admonition = block.kind == 'admonition'
-            show-title = block.title != '' and block.kind != 'markdown' and block.kind != 'table'
-            fields.set; 'admonition', (bool-value; admonition)
-            fields.set; 'show-title', (bool-value; show-title)
-            fields.set; 'visible', (bool-value; body != '' or show-title or block.kind == 'exercise')
-            if admonition
-                lines list of template-value = list;
-                for line in (body.split; '\n')
-                    lines.append; (text-value; line)
-                fields.set; 'lines', (list-value; lines)
-        title = block.title
-        if not html and block.kind == 'admonition' and title == ''
-            title = 'Note'
-        fields.set; 'title', (text-value; title)
-        fields.set; 'body', (text-value; body)
-        if block.kind == 'example'
-            language = block.language
-            if language == ''
-                language = 'text'
-            fields.set; 'language', (text-value; language)
-            fields.set; 'source', (text-value; (highlighter.highlight; block.language, block.source))
-            fields.set; 'response', (text-value; block.response)
-        items.append; (object-value; fields)
-    return list-value; items
+        fields.set; 'leaf', (bool-value; false)
+        fields.set; 'planned', (bool-value; false)
+        fields.set; 'group', (bool-value; false)
+        fields.set; 'close', (bool-value; false)
+        if source != ''
+            found bool = false
+            for record in document.registry
+                if record.publication-id == document.publication-id and record.source-path == source
+                    fields.set; 'title', (text-value; record.title)
+                    fields.set; 'number', (text-value; record.number)
+                    fields.set; 'url', (text-value; (reference-url; document, record, record.id))
+                    fields.set; 'leaf', (bool-value; true)
+                    entries.append; (object-value; fields)
+                    found = true
+            if not found
+                throw ir-error; ('navigation source is not loaded: ' + source)
+        else if plan.kind != 'map'
+            fields.set; 'group', (bool-value; true)
+            fields.set; 'title', (text-value; (document-text; node, 'group'))
+            entries.append; (object-value; fields)
+            for child in (navigation-context; document, (document-field; node, 'children'))
+                entries.append; child
+            closer map of string, template-value = map;
+            closer.set; 'leaf', (bool-value; false)
+            closer.set; 'group', (bool-value; false)
+            closer.set; 'planned', (bool-value; false)
+            closer.set; 'close', (bool-value; true)
+            entries.append; (object-value; closer)
+        index = index + 1
+    return entries
+
 
 function publication-context map of string, template-value throws throwable; document ref semantic-document, highlighter ref example-highlighter, html bool
     context map of string, template-value = map;
     context.set; 'title', (text-value; document.title)
+    context.set; 'landing', (text-value; ('#' + document.landing))
+    context.set; 'navigation', (list-value; (navigation-context; document, (document-field; document.ir, 'navigation')))
     records list of template-value = list;
     for record in document.records
         fields map of string, template-value = map;
         fields.set; 'title', (text-value; record.title)
         fields.set; 'number', (text-value; record.number)
-        summary = record.summary
-        if html
-            summary = markdown-html; summary
-            fields.set; 'id', (text-value; record.id)
-            fields.set; 'kind', (text-value; record.kind)
-            fields.set; 'related', (template-strings; record.related)
-        fields.set; 'summary', (text-value; summary)
-        fields.set; 'blocks', (template-blocks; record.blocks, highlighter, html)
+        fields.set; 'id', (text-value; record.id)
+        fields.set; 'kind', (text-value; record.kind)
+        fields.set; 'previous-title', (text-value; '')
+        fields.set; 'previous-url', (text-value; '')
+        fields.set; 'next-title', (text-value; '')
+        fields.set; 'next-url', (text-value; '')
+        fields.set; 'has-neighbors', (bool-value; false)
+        sequence-index int = 0
+        while sequence-index < document.sequence.length
+            if document.sequence[sequence-index] == record.id
+                if sequence-index > 0
+                    neighbor-id = document.sequence[sequence-index - 1]
+                    for neighbor in document.registry
+                        if neighbor.id == neighbor-id
+                            fields.set; 'previous-title', (text-value; neighbor.title)
+                            fields.set; 'previous-url', (text-value; (reference-url; document, record, neighbor.id))
+                            fields.set; 'has-neighbors', (bool-value; true)
+                if sequence-index + 1 < document.sequence.length
+                    neighbor-id = document.sequence[sequence-index + 1]
+                    for neighbor in document.registry
+                        if neighbor.id == neighbor-id
+                            fields.set; 'next-title', (text-value; neighbor.title)
+                            fields.set; 'next-url', (text-value; (reference-url; document, record, neighbor.id))
+                            fields.set; 'has-neighbors', (bool-value; true)
+            sequence-index = sequence-index + 1
+        groups list of template-value = list;
+        for group in record.groups
+            groups.append; (text-value; group)
+        fields.set; 'groups', (list-value; groups)
+        documentation = document-field; record.ir, 'documentation'
+        fields.set; 'code-title', (bool-value; (document-text; documentation, 'title-style') == 'code')
+        fields.set; 'summary', (text-value; (render-prose; document, record, record.summary, html))
+        fields.set; 'tags', (template-strings; (document-string-items; (document-field; documentation, 'tags')))
+        metadata list of template-value = list;
+        status = document-text; documentation, 'status'
+        if status != ''
+            metadata.append; (text-pair; 'Documentation', status)
+        lifecycle = document-field; record.ir, 'lifecycle'
+        for name in (list; 'status', 'stability', 'since', 'deprecated-since', 'removed-in')
+            value = document-text; lifecycle, name
+            if value != ''
+                metadata.append; (text-pair; name, value)
+        fields.set; 'metadata', (list-value; metadata)
+        replacement = document-text; lifecycle, 'replacement'
+        fields.set; 'replacement', (text-value; replacement)
+        if replacement != ''
+            fields.set; 'replacement-title', (text-value; (reference-label; document, record, replacement))
+            fields.set; 'replacement-url', (text-value; (reference-url; document, record, replacement))
+        related list of template-value = list;
+        raw-related = document-field; documentation, 'see-also'
+        for target in record.related
+            relation map of string, template-value = map;
+            title = reference-label; document, record, target
+            index int = 0
+            while index < (raw-related.length;)
+                item = (raw-related.item; index).value
+                if item.kind == 'map' and (document-text; item, 'id') == target
+                    title = document-text; item, 'label', title
+                index = index + 1
+            relation.set; 'title', (text-value; title)
+            relation.set; 'url', (text-value; (reference-url; document, record, target))
+            related.append; (object-value; relation)
+        fields.set; 'related', (list-value; related)
+        fields.set; 'surface', (surface-context; document, record, html)
+        fields.set; 'blocks', (template-blocks; document, record, record.blocks, highlighter, html)
         sections list of template-value = list;
+        previous-depth int = 0
         for section in record.sections
             section-fields map of string, template-value = map;
+            close-count int = 0
+            if section.depth <= previous-depth
+                close-count = previous-depth - section.depth + 1
+            section-fields.set; 'closes', (close-context; close-count)
             section-fields.set; 'title', (text-value; section.title)
-            if html
-                section-fields.set; 'id', (text-value; section.id)
-                section-fields.set; 'level', (text-value; ((section.depth + 2).to-string;))
-            else
-                section-fields.set; 'heading', (text-value; (heading-marker; section.depth + 2))
-            section-fields.set; 'blocks', (template-blocks; section.blocks, highlighter, html)
+            section-fields.set; 'id', (text-value; (local-anchor; record, section.id))
+            level = section.depth + 2
+            if level > 6
+                level = 6
+            section-fields.set; 'level', (text-value; (level.to-string;))
+            section-fields.set; 'heading', (text-value; (heading-marker; section.depth + 2))
+            section-fields.set; 'blocks', (template-blocks; document, record, section.blocks, highlighter, html)
             sections.append; (object-value; section-fields)
+            previous-depth = section.depth
         fields.set; 'sections', (list-value; sections)
+        fields.set; 'section-closes', (close-context; previous-depth)
         records.append; (object-value; fields)
     context.set; 'records', (list-value; records)
     return context
+
+function document-string-items list of string; value document-value
+    items list of string = list;
+    index int = 0
+    while index < (value.length;)
+        item = (value.item; index).value
+        if item.kind == 'string'
+            items.append; item.scalar
+        index = index + 1
+    return items
 
 function render-publication render-result; engine ref template-engine, name string, document ref semantic-document, highlighter ref example-highlighter, html bool
     result = instance render-result;

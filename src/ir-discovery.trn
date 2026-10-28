@@ -1,0 +1,15 @@
+namespace docs-converter
+
+from /core/collections import list
+from /core/documents/json import parse-json, default-json-options
+
+function authored-record-paths list of string throws ir-error; root string
+    encoded string = rust
+        crate::record_sources::discover_json(&root)
+    parsed = parse-json; encoded, (default-json-options;)
+    if parsed.failed
+        throw ir-error; ('record discovery produced invalid JSON: ' + parsed.message)
+    error = document-text; parsed.value, 'error'
+    if error != ''
+        throw ir-error; (root + ': ' + error)
+    return document-string-items; (document-field; parsed.value, 'paths')

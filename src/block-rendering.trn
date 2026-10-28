@@ -1,0 +1,200 @@
+namespace docs-converter
+
+from /core/collections import list, map, range
+from /core/documents import document-value
+from /core/errors import throwable
+from /streaky/template import template-value, text-value, bool-value, list-value, object-value
+
+function code-fence string; source ref string
+    maximum int = 2
+    current int = 0
+    for byte in (source.encode; utf8)
+        if byte == 96
+            current = current + 1
+            if current > maximum
+                maximum = current
+        else
+            current = 0
+    fence string = ''
+    count int = 0
+    while count <= maximum
+        fence = fence + '`'
+        count = count + 1
+    return fence
+
+function exercise-number int; record ref semantic-record, sought ref semantic-block
+    number int = 0
+    for block in (record-blocks; record)
+        if block.kind == 'exercise'
+            number = number + 1
+            if block.id == sought.id
+                return number
+    return number
+
+function admonition-label string; kind string
+    if kind == ''
+        return 'Note'
+    return kind.upper.first;
+
+function entity-index-results list of template-value throws throwable; document ref semantic-document, block ref document-value
+    query = document-field; block, 'query'
+    owner = document-text; query, 'owner'
+    kinds = document-string-items; (document-field; query, 'kinds')
+    statuses = document-string-items; (document-field; query, 'statuses')
+    sort-mode = document-text; block, 'sort', 'symbol'
+    keys list of string = list;
+    selected map of string, template-value = map;
+    for candidate in document.registry
+        surface = document-field; candidate.ir, 'surface'
+        lifecycle = document-field; candidate.ir, 'lifecycle'
+        status = document-text; lifecycle, 'status'
+        keep = surface.kind == 'map' and (owner == '' or (document-text; surface, 'owner') == owner)
+        if kinds.length > 0 and not (contains-id; kinds, candidate.kind)
+            keep = false
+        if statuses.length > 0 and not (contains-id; statuses, status)
+            keep = false
+        if keep
+            key = candidate.id
+            if sort-mode == 'symbol'
+                key = (document-text; surface, 'symbol', candidate.id) + '#' + candidate.id
+            else if sort-mode == 'title'
+                key = candidate.title + '#' + candidate.id
+            keys.append; key
+            fields map of string, template-value = map;
+            fields.set; 'symbol', (text-value; (document-text; surface, 'symbol', candidate.id))
+            fields.set; 'title', (text-value; candidate.title)
+            fields.set; 'status', (text-value; status)
+            fields.set; 'url', (text-value; (reference-url; document, candidate, candidate.id))
+            selected.set; key, (object-value; fields)
+    if sort-mode != 'manual'
+        keys.sort;
+    results list of template-value = list;
+    for key in keys
+        results.append; selected[key]
+    return results
+
+function table-context template-value throws throwable; document ref semantic-document, record ref semantic-record, table ref document-value
+    fields map of string, template-value = map;
+    columns = document-field; table, 'columns'
+    rows = document-field; table, 'rows'
+    headers list of template-value = list;
+    for header-index in (range; 0, (columns.length;))
+        column = (columns.item; header-index).value
+        headers.append; (text-value; (document-text; column, 'title'))
+    fields.set; 'columns', (list-value; headers)
+    projected list of template-value = list;
+    for row-index in (range; 0, (rows.length;))
+        row = (rows.item; row-index).value
+        cells list of template-value = list;
+        column-index int = 0
+        while column-index < (columns.length;)
+            column = (columns.item; column-index).value
+            kind = document-text; column, 'cell'
+            value = document-field; row, (document-text; column, 'id')
+            cell map of string, template-value = map;
+            cell.set; 'code', (bool-value; kind == 'code')
+            cell.set; 'code-list', (bool-value; kind == 'code-list')
+            cell.set; 'markdown', (bool-value; kind == 'markdown')
+            cell.set; 'text', (bool-value; kind == 'text')
+            text = value.scalar
+            if kind == 'markdown'
+                text = render-prose; document, record, text, true
+            cell.set; 'value', (text-value; text)
+            cell.set; 'values', (template-strings; (document-string-items; value))
+            cells.append; (object-value; cell)
+            column-index = column-index + 1
+        projected.append; (list-value; cells)
+    fields.set; 'rows', (list-value; projected)
+    return object-value; fields
+
+function template-blocks template-value throws throwable; document ref semantic-document, record ref semantic-record, blocks ref (list of semantic-block), highlighter ref example-highlighter, html bool
+    items list of template-value = list;
+    for block in blocks
+        fields map of string, template-value = map;
+        for variant in (list; 'example', 'table', 'rule', 'grammar', 'term', 'admonition', 'entity-index', 'image', 'exercise')
+            fields.set; variant, (bool-value; block.kind == variant)
+        fields.set; 'prose', (bool-value; block.kind == 'markdown' or block.kind == 'note')
+        fields.set; 'id', (text-value; (block-anchor; record, block))
+        fields.set; 'standalone-anchor', (bool-value; block.id != '' and block.kind != 'table' and block.kind != 'image')
+        fields.set; 'title', (text-value; block.title)
+        body = block.body
+        if block.kind == 'table' or block.kind == 'grammar' or block.kind == 'image' or block.kind == 'entity-index'
+            body = ''
+        fields.set; 'body', (text-value; (render-prose; document, record, body, html, block.kind == 'exercise'))
+        fields.set; 'evidence', (template-strings; block.evidence)
+        if block.kind == 'example'
+            fields.set; 'source', (text-value; (highlighter.highlight; block.language, block.source))
+            fields.set; 'language', (text-value; block.language)
+            fields.set; 'fence', (text-value; (code-fence; block.source))
+            fields.set; 'mode', (text-value; (document-text; block.ir, 'mode', 'illustrative'))
+            fields.set; 'target', (text-value; (document-text; block.ir, 'target'))
+            fields.set; 'timeout', (text-value; (document-text; block.ir, 'timeout-ms'))
+            fields.set; 'entry', (text-value; (document-text; block.ir, 'entry'))
+            fields.set; 'diagnostic', (text-value; (document-text; block.ir, 'diagnostic'))
+            response-value = document-field; block.ir, 'response'
+            response = block.response
+            response-language = document-text; response-value, 'language', 'text'
+            response-kind = document-text; response-value, 'kind', 'text'
+            display = document-text; response-value, 'display', 'shown'
+            fields.set; 'shown', (bool-value; display == 'shown' and response != '')
+            fields.set; 'on-run', (bool-value; display == 'on-run' and response != '')
+            fields.set; 'response', (text-value; response)
+            fields.set; 'response-kind', (text-value; response-kind)
+            fields.set; 'response-language', (text-value; response-language)
+            fields.set; 'response-fence', (text-value; (code-fence; response))
+            files list of template-value = list;
+            raw-files = document-field; block.ir, 'files'
+            for file-index in (range; 0, (raw-files.length;))
+                file = (raw-files.item; file-index).value
+                data map of string, template-value = map;
+                source = document-text; file, 'source'
+                language = document-text; file, 'language'
+                data.set; 'path', (text-value; (document-text; file, 'path'))
+                data.set; 'source', (text-value; (highlighter.highlight; language, source))
+                data.set; 'language', (text-value; language)
+                data.set; 'fence', (text-value; (code-fence; source))
+                files.append; (object-value; data)
+            fields.set; 'files', (list-value; files)
+            annotations list of template-value = list;
+            raw-annotations = document-field; block.ir, 'annotations'
+            for annotation-index in (range; 0, (raw-annotations.length;))
+                annotation = (raw-annotations.item; annotation-index).value
+                data map of string, template-value = map;
+                data.set; 'id', (text-value; (local-anchor; record, (document-text; annotation, 'id')))
+                data.set; 'file', (text-value; (document-text; annotation, 'file'))
+                annotation-lines = document-field; annotation, 'lines'
+                data.set; 'start', (text-value; (document-text; annotation-lines, 'start'))
+                data.set; 'end', (text-value; (document-text; annotation-lines, 'end'))
+                data.set; 'body', (text-value; (render-prose; document, record, (document-text; annotation, 'markdown'), html))
+                annotations.append; (object-value; data)
+            fields.set; 'annotations', (list-value; annotations)
+        else if block.kind == 'table'
+            fields.set; 'table-data', (table-context; document, record, block.ir)
+            fields.set; 'show-header', (bool-value; (document-text; block.ir, 'show-header') == 'true')
+        else if block.kind == 'grammar'
+            fields.set; 'source', (text-value; block.source)
+            fields.set; 'notation', (text-value; (document-text; block.ir, 'notation'))
+            fields.set; 'fence', (text-value; (code-fence; block.source))
+        else if block.kind == 'rule'
+            fields.set; 'level', (text-value; ((document-text; block.ir, 'level').upper;))
+            fields.set; 'since', (text-value; block.since)
+        else if block.kind == 'admonition'
+            fields.set; 'kind-label', (text-value; (admonition-label; (document-text; block.ir, 'kind')))
+            admonition-lines list of template-value = list;
+            for line in ((render-prose; document, record, body, false).split; '\n')
+                admonition-lines.append; (text-value; line)
+            fields.set; 'lines', (list-value; admonition-lines)
+        else if block.kind == 'image'
+            fields.set; 'asset', (text-value; (image-data-url; record, (document-text; block.ir, 'asset')))
+            fields.set; 'alt', (text-value; (document-text; block.ir, 'alt'))
+            fields.set; 'caption', (text-value; (render-prose; document, record, (document-text; block.ir, 'caption'), true))
+        else if block.kind == 'exercise'
+            fields.set; 'number', (text-value; ((exercise-number; record, block).to-string;))
+        else if block.kind == 'entity-index'
+            layout = document-text; block.ir, 'layout', 'table'
+            fields.set; 'index-table', (bool-value; layout == 'table')
+            fields.set; 'index-list', (bool-value; layout == 'list')
+            fields.set; 'index-compact', (bool-value; layout == 'compact')
+            fields.set; 'results', (list-value; (entity-index-results; document, block.ir))
+        items.append; (object-value; fields)
+    return list-value; items

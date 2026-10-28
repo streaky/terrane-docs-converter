@@ -15,8 +15,7 @@ public class semantic-validator implements document-validator
             result.reject; 'manual title must not be empty'
         if document.records.length == 0
             result.reject; 'manual must contain at least one selected record'
-        identities list of string = list; ''
-        identities.clear;
+        identities list of string = list;
         for record in document.records
             if record.id == ''
                 result.reject; 'record id must not be empty'
@@ -26,8 +25,8 @@ public class semantic-validator implements document-validator
                 identities.append; record.id
             if record.title == ''
                 result.reject; (record.id + ': title must not be empty')
-            if record.kind != 'topic' and record.kind != 'chapter'
-                result.reject; (record.id + ': unsupported record kind ' + record.kind)
+            if record.kind == ''
+                result.reject; (record.id + ': record kind must not be empty')
             for section in record.sections
                 if section.id == ''
                     result.reject; (record.id + ': section id must not be empty')
@@ -44,8 +43,8 @@ public class reference-validator implements document-validator
     function validate validation-result; document ref semantic-document
         result = this.base.validate; document
         for record in document.records
-            if record.kind != 'topic'
-                result.reject; (record.id + ': reference publications require topic records')
+            if record.kind == 'chapter'
+                result.reject; (record.id + ': reference publications cannot contain chapter records')
         return result
 
 public class book-validator implements document-validator
@@ -53,10 +52,6 @@ public class book-validator implements document-validator
 
     function validate validation-result; document ref semantic-document
         result = this.base.validate; document
-        has-chapter bool = false
-        for record in document.records
-            if record.kind == 'chapter'
-                has-chapter = true
-        if not has-chapter
-            result.reject; 'book PDF selection must contain at least one chapter'
+        if document.publication-kind != 'book'
+            result.reject; 'PDF output requires a book publication'
         return result
