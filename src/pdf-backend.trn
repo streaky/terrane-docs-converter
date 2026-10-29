@@ -1,0 +1,25 @@
+namespace docs-converter
+
+public class chromium-pdf-backend implements pdf-backend
+    html document-renderer
+
+    function construct; html document-renderer
+        this.html = html
+
+    function write-pdf sink-result; document ref semantic-document, output string
+        result = instance sink-result;
+        if document.publication-kind != 'book'
+            result.failed = true
+            result.message = 'PDF output requires a book publication'
+            return result
+        rendered = this.html.render; document
+        if rendered.failed
+            result.failed = true
+            result.message = rendered.message
+            return result
+        content = rendered.content
+        message string = rust
+            crate::chromium_pdf::write_pdf(content, &output)
+        result.failed = message != ''
+        result.message = message
+        return result

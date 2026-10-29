@@ -1,0 +1,97 @@
+namespace docs-converter
+
+from /core/collections import list
+from /core/testing import assert, assert-equal-string, deny, test-failure
+from /core/documents/yaml import parse-yaml, default-yaml-options
+from /core/errors import throwable
+
+
+function test-validator-rejects-duplicate-record-identities none throws test-failure;
+    document = instance semantic-document; 'Manual', '', 'reference', ''
+    first = instance semantic-record; 'same', 'topic', 'First', '', ''
+    second = instance semantic-record; 'same', 'topic', 'Second', '', ''
+    records list of semantic-record = list; first
+    records.append; second
+    document.records = records
+    validator = instance semantic-validator;
+    result = validator.validate; document
+    deny; result.valid
+    assert-equal-string; result.messages[0], 'duplicate record id: same'
+    return none
+
+function test-markdown-renderer-preserves-example-contract none throws test-failure;
+    document = instance semantic-document; 'Guide', 'guide', 'book', ''
+    record = instance semantic-record; 'chapter.one', 'chapter', 'First', 'Summary.', '1'
+    section = instance semantic-section; 'run', 'Run it', 1
+    blocks list of semantic-block = list; (instance semantic-block; 'example', 'example.one', '', 'terrane', '', 'print; \'hello\'', 'hello')
+    section.blocks = blocks
+    sections list of semantic-section = list; section
+    record.sections = sections
+    records list of semantic-record = list; record
+    document.records = records
+    renderer = instance markdown-renderer; (instance plain-example-highlighter;)
+    result = renderer.render; document
+    deny; result.failed
+    assert; (result.content.contains; '```terrane\nprint; \'hello\'\n```')
+    assert; (result.content.contains; '```text\nhello\n```')
+    return none
+
+function test-html-renderer-preserves-semantic-structure none throws test-failure;
+    document = instance semantic-document; 'Guide', 'guide', 'book', ''
+    record = instance semantic-record; 'chapter.one', 'chapter', 'First', 'Summary.', '1'
+    section = instance semantic-section; 'run', 'Run it', 1
+    example = instance semantic-block; 'example', 'example.one', '', 'terrane', '', 'print; \'hello\'', 'hello'
+    example.since = '0.1'
+    evidence list of string = list; 'example-contract'
+    example.evidence = evidence
+    blocks list of semantic-block = list; example
+    section.blocks = blocks
+    sections list of semantic-section = list; section
+    record.sections = sections
+    records list of semantic-record = list; record
+    document.records = records
+    renderer = instance html-renderer; (instance plain-example-highlighter;)
+    result = renderer.render; document
+    deny; result.failed
+    assert; (result.content.contains; '<article id="chapter.one" data-kind="chapter" data-number="1">')
+    assert; (result.content.contains; '<section id="run">')
+    assert; (result.content.contains; 'id="example.one"')
+    assert; (result.content.contains; '<code>example-contract</code>')
+    return none
+
+function test-yaml-projection-preserves-string-metadata none throws throwable;
+    parsed = parse-yaml; 'id: chapter.one\nkind: chapter\ndocumentation:\n  title: First\n  notes: [Keep this note]\n  see-also: [chapter.two]\n  blocks:\n    - type: rule\n      id: rule.example\n      level: must\n      markdown: Body\n      evidence: [example.one]\n', (default-yaml-options;)
+    deny; parsed.failed
+    record = project-record; parsed.value, '1'
+    assert-equal-string; record.blocks[0].evidence[0], 'example.one'
+    assert-equal-string; record.blocks[1].body, 'Keep this note'
+    assert-equal-string; record.related[0], 'chapter.two'
+    assert; record.blocks.length == 2
+    assert; record.blocks[0].evidence.length == 1
+    assert; record.related.length == 1
+    return none
+
+function test-renderers-preserve-literals-and-escape-html none throws test-failure;
+    document = instance semantic-document; '<Guide & "quoted">', 'guide', 'book', ''
+    record = instance semantic-record; 'chapter.one', 'chapter', 'First {{content}}', 'A **bold** summary with {{title}}.', '1'
+    example = instance semantic-block; 'example', 'example."quoted"', '', 'terrane', 'Body **markup** with {{content}}.', 'print; \'<tag>&{{title}}\'', '<script>response</script>'
+    record.blocks.append; example
+    document.records.append; record
+    html = instance html-renderer; (instance plain-example-highlighter;)
+    rendered-html = html.render; document
+    deny; rendered-html.failed
+    assert; (rendered-html.content.contains; '<title>&lt;Guide &amp; &quot;quoted&quot;&gt;</title>')
+    assert; (rendered-html.content.contains; 'id="example.&quot;quoted&quot;"')
+    assert; (rendered-html.content.contains; '<strong>bold</strong> summary with {{title}}.')
+    assert; (rendered-html.content.contains; '&lt;tag&gt;&amp;{{title}}')
+    assert; (rendered-html.content.contains; '&lt;script&gt;response&lt;/script&gt;')
+    deny; (rendered-html.content.contains; '<script>')
+    markdown = instance markdown-renderer; (instance plain-example-highlighter;)
+    rendered-markdown = markdown.render; document
+    deny; rendered-markdown.failed
+    assert; (rendered-markdown.content.contains; '# <Guide & "quoted">')
+    assert; (rendered-markdown.content.contains; 'First {{content}}')
+    assert; (rendered-markdown.content.contains; 'A **bold** summary with {{title}}.')
+    assert; (rendered-markdown.content.contains; 'print; \'<tag>&{{title}}\'')
+    assert; (rendered-markdown.content.contains; '<script>response</script>')
+    return none

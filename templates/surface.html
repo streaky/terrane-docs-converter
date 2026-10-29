@@ -1,0 +1,12 @@
+<section class="api-surface" aria-label="API surface">
+{% if record.surface.details %}<dl>{% for item in record.surface.details %}<dt>{{ item.name }}</dt><dd><code>{{ item.value }}</code></dd>{% endfor %}</dl>
+{% endif %}{% if record.surface.relationships %}<dl>{% for item in record.surface.relationships %}<dt>{{ item.name }}</dt><dd><a href="{{ item.url }}">{{ item.title }}</a></dd>{% endfor %}</dl>
+{% endif %}{% for extra in record.surface.extras %}<details><summary>{{ extra.name }}</summary><pre><code class="language-json">{{ extra.value }}</code></pre></details>
+{% endfor %}{% for signature in record.surface.signatures %}<section id="{{ signature.id }}" class="signature"><pre><code class="language-terrane">{{ signature.display }}</code></pre>
+{% if signature.summary %}{{ signature.summary|safe }}{% endif %}{% if signature.parameters %}<h4>Parameters</h4><table><thead><tr><th scope="col">Name</th><th scope="col">Type</th><th scope="col">Mode</th><th scope="col">Passing</th><th scope="col">Default</th><th scope="col">Description</th></tr></thead><tbody>{% for parameter in signature.parameters %}<tr><td><code>{{ parameter.name }}</code></td><td><code>{{ parameter.type }}</code></td><td>{{ parameter.mode }}</td><td>{{ parameter.passing }}</td><td><code>{{ parameter.default }}</code></td><td>{{ parameter.description|safe }}</td></tr>{% endfor %}</tbody></table>
+{% endif %}<h4>Returns</h4><p><code>{{ signature.returns }}</code></p>{{ signature.returns-description|safe }}
+{% if signature.throws %}<h4>Throws</h4><ul>{% for failure in signature.throws %}<li><code>{{ failure.type }}</code>{{ failure.description|safe }}</li>{% endfor %}</ul>
+{% endif %}{% if signature.details %}<dl>{% for item in signature.details %}<dt>{{ item.name }}</dt><dd>{{ item.value }}</dd>{% endfor %}</dl>
+{% endif %}{% if signature.ensures %}<h4>Ensures</h4><ul>{% for condition in signature.ensures %}<li>{{ condition|safe }}</li>{% endfor %}</ul>
+{% endif %}</section>
+{% endfor %}</section>

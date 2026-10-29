@@ -1,0 +1,183 @@
+namespace docs-converter
+
+from /core/collections import list, range
+from /core/documents import document-value
+
+function validate-contents none throws ir-error; value ref document-value, location string
+    require-kind; value, 'list', location
+    identities list of string = list;
+    for index in (range; 0, (value.length;))
+        item = (value.item; index).value
+        item-location = location + '[' + (index + 1) + ']'
+        require-kind; item, 'map', item-location
+        reject-unknown; item, (list; 'section', 'title'), item-location
+        id = require-field; item, 'section', 'string', item-location
+        require-field; item, 'title', 'string', item-location
+        if id.scalar == '' or (contains-id; identities, id.scalar)
+            throw ir-error; (item-location + '.section: empty or duplicate section id')
+        identities.append; id.scalar
+    return none
+
+function validate-navigation none throws ir-error; value ref document-value, location string, numbering string = 'none', publication-kind string = 'reference'
+    require-kind; value, 'list', location
+    previous-decimal int = 0
+    previous-alpha string = ''
+    for index in (range; 0, (value.length;))
+        entry = (value.item; index).value
+        entry-location = location + '[' + (index + 1) + ']'
+        require-kind; entry, 'map', entry-location
+        alternatives int = 0
+        for name in (list; 'source', 'planned', 'group', 'generated')
+            if not (entry.field; name).failed
+                alternatives = alternatives + 1
+        if alternatives != 1
+            throw ir-error; (entry-location + ': exactly one of source, planned, group, or generated is required')
+        group = document-field; entry, 'group'
+        plan = document-field; entry, 'planned'
+        generated = entry.field; 'generated'
+        if group.kind != 'none'
+            reject-unknown; entry, (list; 'group', 'numbering', 'children'), entry-location
+            require-kind; group, 'string', entry-location + '.group'
+            group-numbering = document-text; entry, 'numbering', 'none'
+            if not (contains-id; (list; 'none', 'decimal', 'upper-alpha'), group-numbering)
+                throw ir-error; (entry-location + '.numbering: expected none, decimal, or upper-alpha')
+            children = require-field; entry, 'children', 'list', entry-location
+            validate-navigation; children, entry-location + '.children', group-numbering, publication-kind
+        else if not generated.failed
+            throw ir-error; (entry-location + '.generated: generated navigation is not supported; use explicit sources or an entity-index block')
+        else
+            if numbering == 'none'
+                if not (entry.field; 'number').failed
+                    throw ir-error; (entry-location + ': unnumbered entries omit number')
+            else if numbering == 'decimal'
+                number = require-field; entry, 'number', 'integer', entry-location
+                current-number = positive-ir-integer; number, entry-location + '.number'
+                if current-number <= previous-decimal
+                    throw ir-error; (entry-location + '.number: expected strictly increasing numbering')
+                previous-decimal = current-number
+            else
+                alpha-number = require-field; entry, 'number', 'string', entry-location
+                alpha = alpha-number.scalar
+                if alpha == ''
+                    throw ir-error; (entry-location + '.number: expected uppercase ASCII letters')
+                for byte in (alpha.encode; utf8)
+                    if byte < 65 or byte > 90
+                        throw ir-error; (entry-location + '.number: expected uppercase ASCII letters')
+                if previous-alpha != '' and (alpha.length < previous-alpha.length or (alpha.length == previous-alpha.length and alpha <= previous-alpha))
+                    throw ir-error; (entry-location + '.number: expected strictly increasing numbering')
+                previous-alpha = alpha
+            if plan.kind != 'none'
+                if publication-kind != 'book'
+                    throw ir-error; (entry-location + '.planned: planned pages require a book publication')
+                reject-unknown; entry, (list; 'planned', 'number'), entry-location
+                require-kind; plan, 'map', entry-location + '.planned'
+                reject-unknown; plan, (list; 'id', 'kind', 'title', 'contents'), entry-location + '.planned'
+                require-field; plan, 'id', 'string', entry-location + '.planned'
+                plan-kind = require-field; plan, 'kind', 'string', entry-location + '.planned'
+                if not (contains-id; (list; 'topic', 'chapter', 'appendix'), plan-kind.scalar)
+                    throw ir-error; (entry-location + '.planned.kind: expected topic, chapter, or appendix')
+                require-field; plan, 'title', 'string', entry-location + '.planned'
+                planned-contents = require-field; plan, 'contents', 'list', entry-location + '.planned'
+                validate-contents; planned-contents, entry-location + '.planned.contents'
+            else
+                reject-unknown; entry, (list; 'source', 'number', 'id', 'kind', 'title', 'contents'), entry-location
+                source = require-field; entry, 'source', 'string', entry-location
+                if source.scalar.contains.end; '.yaml'
+                    if not (entry.field; 'id').failed or not (entry.field; 'kind').failed or not (entry.field; 'title').failed
+                        throw ir-error; (entry-location + ': YAML source identity and title come from its canonical record')
+                else if source.scalar.contains.end; '.md'
+                    if publication-kind != 'book'
+                        throw ir-error; (entry-location + '.source: transitional Markdown requires a book publication')
+                    require-field; entry, 'id', 'string', entry-location
+                    legacy-kind = require-field; entry, 'kind', 'string', entry-location
+                    if not (contains-id; (list; 'topic', 'chapter', 'appendix'), legacy-kind.scalar)
+                        throw ir-error; (entry-location + '.kind: expected topic, chapter, or appendix')
+                    require-field; entry, 'title', 'string', entry-location
+                else
+                    throw ir-error; (entry-location + '.source: expected explicit .yaml or .md source')
+                contents = entry.field; 'contents'
+                if contents.failed
+                    if publication-kind == 'book'
+                        throw ir-error; (entry-location + '.contents: book sources require expanded contents')
+                else
+                    validate-contents; contents.value, entry-location + '.contents'
+    return none
+
+function validate-record-contents none throws ir-error; record ref semantic-record, contents ref document-value
+    if contents.kind == 'none'
+        return none
+    index int = 0
+    for section in record.sections
+        if section.depth == 1
+            if index >= (contents.length;)
+                throw ir-error; (record.source-path + '.contents: every top-level section must appear in order')
+            item = (contents.item; index).value
+            if (document-text; item, 'section') != section.id or (document-text; item, 'title') != section.title
+                throw ir-error; (record.source-path + '.contents[' + (index + 1) + ']: section id/title does not match the canonical record')
+            index = index + 1
+    if index != (contents.length;)
+        throw ir-error; (record.source-path + '.contents: contains an extra or reordered section')
+    return none
+
+function validate-publication-navigation none throws ir-error; document ref semantic-document
+    published-ids list of string = list;
+    sources list of string = list;
+    decimal-numbers list of string = list;
+    alpha-numbers list of string = list;
+    intro-seen bool = false
+    body-started bool = false
+    landing-found bool = false
+    for entry in (publication-entries; document.ir)
+        page-kind = entry.kind
+        page-id = entry.id
+        page-title = entry.title
+        if not entry.planned
+            if contains-id; sources, entry.source
+                throw ir-error; ('duplicate navigation source: ' + entry.source)
+            sources.append; entry.source
+            found bool = false
+            for record in document.registry
+                if record.publication-id == document.publication-id and record.source-path == entry.source
+                    found = true
+                    page-kind = record.kind
+                    page-id = record.id
+                    page-title = record.title
+                    validate-record-contents; record, entry.contents
+                    if record.id == document.landing
+                        landing-found = true
+            if not found
+                throw ir-error; ('navigation source was not loaded: ' + entry.source)
+        if page-id == '' or (contains-id; published-ids, page-id)
+            throw ir-error; ('empty or duplicate navigation identity: ' + page-id)
+        published-ids.append; page-id
+        if document.publication-kind == 'reference' and (page-kind == 'chapter' or page-kind == 'appendix')
+            throw ir-error; ('reference publication cannot contain ' + page-kind + ': ' + page-id)
+        if entry.numbering == 'decimal'
+            body-started = true
+            if document.publication-kind == 'book' and page-kind != 'chapter'
+                throw ir-error; (page-id + ': decimal-numbered book entries must be chapters')
+            if contains-id; decimal-numbers, entry.number
+                throw ir-error; ('duplicate chapter number: ' + entry.number)
+            decimal-numbers.append; entry.number
+        else if entry.numbering == 'upper-alpha'
+            if document.publication-kind == 'book' and page-kind != 'appendix'
+                throw ir-error; (page-id + ': lettered book entries must be appendices')
+            if contains-id; alpha-numbers, entry.number
+                throw ir-error; ('duplicate appendix number: ' + entry.number)
+            alpha-numbers.append; entry.number
+        else if page-kind == 'chapter'
+            if intro-seen or body-started
+                throw ir-error; (page-id + ': only one unnumbered introductory chapter may precede the numbered body')
+            intro-seen = true
+        else if page-kind == 'appendix'
+            throw ir-error; (page-id + ': appendices require upper-alpha numbering')
+        if entry.number != '' and (page-title.contains.start; (entry.number + '. '))
+            throw ir-error; (page-id + ': numbering belongs in navigation, not the authored title')
+    if not landing-found
+        throw ir-error; ('landing does not identify a published source entry: ' + document.landing)
+    for record in document.registry
+        if record.publication-id == document.publication-id and not (contains-id; sources, record.source-path)
+            surface = document-field; record.ir, 'surface'
+            if (document-text; surface, 'owner') == ''
+                throw ir-error; (record.id + ': non-member page is unreachable from publication navigation')
+    return none

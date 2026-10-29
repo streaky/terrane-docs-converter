@@ -1,0 +1,457 @@
+namespace docs-converter
+
+from /core/collections import list, range
+from /core/documents import document-value
+from /core/errors import throwable
+
+public class ir-error implements throwable
+    message string = ''
+    function construct; message string
+        this.message = message
+    function render string;
+        return this.message
+
+function require-kind none throws ir-error; value ref document-value, expected string, location string
+    if value.kind != expected
+        throw ir-error; (location + ': expected ' + expected + ', found ' + value.kind)
+    return none
+
+function require-field document-value throws ir-error; value ref document-value, name string, expected string, location string
+    found = value.field; name
+    if found.failed
+        throw ir-error; (location + '.' + name + ': required field is missing')
+    if found.value.kind != expected
+        throw ir-error; (location + '.' + name + ': expected ' + expected + ', found ' + found.value.kind)
+    return found.value
+
+function optional-kind none throws ir-error; value ref document-value, name string, expected string, location string
+    found = value.field; name
+    if not found.failed and found.value.kind != 'none' and found.value.kind != expected
+        throw ir-error; (location + '.' + name + ': expected ' + expected + ' or null, found ' + found.value.kind)
+    return none
+function reject-unknown none throws ir-error; value ref document-value, allowed list of string, location string
+    index int = 0
+    while index < (value.length;)
+        key = value.key; index
+        found bool = false
+        for candidate in allowed
+            if candidate == key
+                found = true
+        if not found
+            throw ir-error; (location + '.' + key + ': unknown field')
+        index = index + 1
+    return none
+
+
+function validate-response none throws ir-error; value ref document-value, location string
+    if value.kind == 'none'
+        return none
+    require-kind; value, 'map', location
+    allowed list of string = list; 'kind'
+    allowed.append; 'language'
+    allowed.append; 'display'
+    allowed.append; 'content'
+    reject-unknown; value, allowed, location
+    response-kind = require-field; value, 'kind', 'string', location
+    require-field; value, 'language', 'string', location
+    response-display = require-field; value, 'display', 'string', location
+    require-field; value, 'content', 'string', location
+    if response-kind.scalar != 'stdout' and response-kind.scalar != 'diagnostic' and response-kind.scalar != 'source' and response-kind.scalar != 'text'
+        throw ir-error; (location + '.kind: expected stdout, diagnostic, source, or text')
+    if response-display.scalar != 'shown' and response-display.scalar != 'on-run' and response-display.scalar != 'hidden'
+        throw ir-error; (location + '.display: expected shown, on-run, or hidden')
+    return none
+
+function validate-example-source none throws ir-error; value ref document-value, location string
+    if value.kind == 'string'
+        return none
+    require-kind; value, 'map', location
+    allowed list of string = list; 'language'
+    allowed.append; 'text'
+    reject-unknown; value, allowed, location
+    require-field; value, 'language', 'string', location
+    require-field; value, 'text', 'string', location
+    return none
+
+function validate-ir-block none throws ir-error; value ref document-value, location string = 'block'
+    require-kind; value, 'map', location
+    type-value = require-field; value, 'type', 'string', location
+    kind = type-value.scalar
+    allowed list of string = list; 'type'
+    if kind == 'markdown'
+        allowed.append; 'markdown'
+        require-field; value, 'markdown', 'string', location
+    else if kind == 'page-break'
+        allowed.append; 'id'
+        optional-kind; value, 'id', 'string', location
+    else if kind == 'table'
+        for key in (list; 'id', 'title', 'show-header', 'columns', 'rows')
+            allowed.append; key
+        optional-kind; value, 'id', 'string', location
+        optional-kind; value, 'title', 'string', location
+        require-field; value, 'show-header', 'bool', location
+        columns = require-field; value, 'columns', 'list', location
+        rows = require-field; value, 'rows', 'list', location
+        if (columns.length;) == 0
+            throw ir-error; (location + '.columns: table requires at least one column')
+        if (rows.length;) == 0
+            throw ir-error; (location + '.rows: table requires at least one row')
+        for header-index in (range; 0, (columns.length;))
+            column = (columns.item; header-index).value
+            column-location = location + '.columns[' + (header-index + 1) + ']'
+            require-kind; column, 'map', column-location
+            column-allowed list of string = list; 'id'
+            column-allowed.append; 'title'
+            column-allowed.append; 'cell'
+            reject-unknown; column, column-allowed, column-location
+            column-id = require-field; column, 'id', 'string', column-location
+            require-field; column, 'title', 'string', column-location
+            cell = require-field; column, 'cell', 'string', column-location
+            if cell.scalar != 'text' and cell.scalar != 'markdown' and cell.scalar != 'code' and cell.scalar != 'code-list'
+                throw ir-error; (column-location + '.cell: unsupported cell type ' + cell.scalar)
+            previous int = 0
+            while previous < header-index
+                prior = (columns.item; previous).value
+                prior-id = prior.field; 'id'
+                if not prior-id.failed and prior-id.value.scalar == column-id.scalar
+                    throw ir-error; (column-location + '.id: duplicate column id ' + column-id.scalar)
+                previous = previous + 1
+        for row-index in (range; 0, (rows.length;))
+            row = (rows.item; row-index).value
+            row-location = location + '.rows[' + (row-index + 1) + ']'
+            require-kind; row, 'map', row-location
+            entry-index int = 0
+            while entry-index < (row.length;)
+                key = row.key; entry-index
+                matched bool = false
+                column-index int = 0
+                while column-index < (columns.length;)
+                    column = (columns.item; column-index).value
+                    id-field = column.field; 'id'
+                    if not id-field.failed and id-field.value.scalar == key
+                        matched = true
+                        cell-field = column.field; 'cell'
+                        value-field = row.field; key
+                        if cell-field.value.scalar == 'code-list'
+                            require-kind; value-field.value, 'list', row-location + '.' + key
+                            cell-index int = 0
+                            while cell-index < (value-field.value.length;)
+                                cell-item = (value-field.value.item; cell-index).value
+                                require-kind; cell-item, 'string', row-location + '.' + key
+                                cell-index = cell-index + 1
+                        else
+                            require-kind; value-field.value, 'string', row-location + '.' + key
+                    column-index = column-index + 1
+                if not matched
+                    throw ir-error; (row-location + '.' + key + ': unknown column')
+                entry-index = entry-index + 1
+            column-index int = 0
+            while column-index < (columns.length;)
+                column = (columns.item; column-index).value
+                id-field = column.field; 'id'
+                cell-field = row.field; id-field.value.scalar
+                if cell-field.failed
+                    throw ir-error; (row-location + '.' + id-field.value.scalar + ': required cell is missing')
+                column-index = column-index + 1
+    else if kind == 'rule'
+        for key in (list; 'id', 'level', 'since', 'evidence', 'markdown')
+            allowed.append; key
+        require-field; value, 'id', 'string', location
+        level = require-field; value, 'level', 'string', location
+        if level.scalar != 'must' and level.scalar != 'should' and level.scalar != 'may'
+            throw ir-error; (location + '.level: expected must, should, or may')
+        optional-kind; value, 'since', 'string', location
+        require-field; value, 'markdown', 'string', location
+        evidence = value.field; 'evidence'
+        if not evidence.failed
+            require-kind; evidence.value, 'list', location + '.evidence'
+    else if kind == 'grammar'
+        for key in (list; 'id', 'notation', 'grammar', 'source', 'markdown')
+            allowed.append; key
+        require-field; value, 'id', 'string', location
+        require-field; value, 'notation', 'string', location
+        grammar = value.field; 'grammar'
+        if grammar.failed
+            grammar = value.field; 'source'
+        if grammar.failed or grammar.value.kind != 'string'
+            throw ir-error; (location + '.grammar: required string field (legacy source accepted)')
+    else if kind == 'example'
+        for key in (list; 'id', 'title', 'language', 'mode', 'target', 'timeout-ms', 'source', 'response', 'diagnostic', 'markdown', 'files', 'annotations', 'entry', 'stdout', 'return_value', 'caption', 'status')
+            allowed.append; key
+        optional-kind; value, 'id', 'string', location
+        optional-kind; value, 'title', 'string', location
+        optional-kind; value, 'language', 'string', location
+        optional-kind; value, 'mode', 'string', location
+        optional-kind; value, 'target', 'string', location
+        optional-kind; value, 'timeout-ms', 'integer', location
+        optional-kind; value, 'markdown', 'string', location
+        source = value.field; 'source'
+        if not source.failed and source.value.kind != 'none'
+            validate-example-source; source.value, location + '.source'
+        response = value.field; 'response'
+        if not response.failed
+            validate-response; response.value, location + '.response'
+        for key in (list; 'diagnostic', 'entry')
+            optional-kind; value, key, 'string', location
+        files = value.field; 'files'
+        if not files.failed and files.value.kind != 'none'
+            require-kind; files.value, 'list', location + '.files'
+            if (files.value.length;) == 0
+                throw ir-error; (location + '.files: project must contain at least one file')
+            file-index int = 0
+            while file-index < (files.value.length;)
+                file = (files.value.item; file-index).value
+                file-location = location + '.files[' + (file-index + 1) + ']'
+                require-kind; file, 'map', file-location
+                file-allowed list of string = list; 'path'
+                file-allowed.append; 'language'
+                file-allowed.append; 'source'
+                reject-unknown; file, file-allowed, file-location
+                require-field; file, 'path', 'string', file-location
+                require-field; file, 'language', 'string', file-location
+                require-field; file, 'source', 'string', file-location
+                file-index = file-index + 1
+        optional-kind; value, 'entry', 'string', location
+        source-present bool = not source.failed and source.value.kind != 'none'
+        files-present bool = not files.failed and files.value.kind != 'none'
+        if source-present and files-present
+            throw ir-error; (location + ': exactly one of source and files must be present')
+        if not source-present and not files-present
+            throw ir-error; (location + ': exactly one of source and files is required')
+        annotations = value.field; 'annotations'
+        if not annotations.failed and annotations.value.kind != 'none'
+            require-kind; annotations.value, 'list', location + '.annotations'
+            annotation-index int = 0
+            while annotation-index < (annotations.value.length;)
+                annotation = (annotations.value.item; annotation-index).value
+                annotation-location = location + '.annotations[' + (annotation-index + 1) + ']'
+                require-kind; annotation, 'map', annotation-location
+                annotation-allowed list of string = list; 'id'
+                annotation-allowed.append; 'file'
+                annotation-allowed.append; 'lines'
+                annotation-allowed.append; 'markdown'
+                reject-unknown; annotation, annotation-allowed, annotation-location
+                require-field; annotation, 'id', 'string', annotation-location
+                optional-kind; annotation, 'file', 'string', annotation-location
+                require-field; annotation, 'markdown', 'string', annotation-location
+                lines = require-field; annotation, 'lines', 'map', annotation-location
+                lines-allowed list of string = list; 'start'
+                lines-allowed.append; 'end'
+                reject-unknown; lines, lines-allowed, annotation-location + '.lines'
+                require-field; lines, 'start', 'integer', annotation-location + '.lines'
+                require-field; lines, 'end', 'integer', annotation-location + '.lines'
+                annotation-index = annotation-index + 1
+        mode = value.field; 'mode'
+        diagnostic = value.field; 'diagnostic'
+        if not mode.failed and mode.value.kind == 'string'
+            if mode.value.scalar == 'reject' and (diagnostic.failed or diagnostic.value.kind == 'none')
+                throw ir-error; (location + '.diagnostic: required for reject mode')
+            if mode.value.scalar != 'reject' and not diagnostic.failed and diagnostic.value.kind != 'none'
+                throw ir-error; (location + '.diagnostic: only allowed for reject mode')
+        for key in (list; 'stdout', 'return_value', 'caption', 'status')
+            optional-kind; value, key, 'string', location
+        validate-example-details; value, location
+    else if kind == 'admonition'
+        for key in (list; 'id', 'kind', 'title', 'markdown')
+            allowed.append; key
+        optional-kind; value, 'id', 'string', location
+        require-field; value, 'kind', 'string', location
+        optional-kind; value, 'title', 'string', location
+        require-field; value, 'markdown', 'string', location
+        admonition-kind = document-text; value, 'kind'
+        if not (contains-id; (list; 'note', 'tip', 'important', 'warning', 'guidance', 'rationale', 'implementation', 'experimental', 'deprecated'), admonition-kind)
+            throw ir-error; (location + '.kind: unsupported admonition kind')
+    else if kind == 'term'
+        for key in (list; 'id', 'name', 'markdown', 'definition')
+            allowed.append; key
+        require-field; value, 'id', 'string', location
+        require-field; value, 'name', 'string', location
+        markdown = value.field; 'markdown'
+        if markdown.failed
+            markdown = value.field; 'definition'
+        if markdown.failed or markdown.value.kind != 'string'
+            throw ir-error; (location + '.markdown: required string (legacy definition accepted)')
+    else if kind == 'entity-index'
+        for key in (list; 'query', 'sort', 'layout')
+            allowed.append; key
+        optional-kind; value, 'query', 'map', location
+        optional-kind; value, 'sort', 'string', location
+        optional-kind; value, 'layout', 'string', location
+        query = document-field; value, 'query'
+        if query.kind == 'map'
+            reject-unknown; query, (list; 'owner', 'kinds', 'statuses'), location + '.query'
+            optional-kind; query, 'owner', 'string', location + '.query'
+            for name in (list; 'kinds', 'statuses')
+                values = document-field; query, name
+                if values.kind != 'none'
+                    require-kind; values, 'list', location + '.query.' + name
+                    item int = 0
+                    while item < (values.length;)
+                        member = (values.item; item).value
+                        require-kind; member, 'string', location + '.query.' + name
+                        item = item + 1
+        sort = document-text; value, 'sort', 'symbol'
+        if sort != 'symbol' and sort != 'title' and sort != 'manual'
+            throw ir-error; (location + '.sort: expected symbol, title, or manual')
+        layout = document-text; value, 'layout', 'table'
+        if layout != 'table' and layout != 'list' and layout != 'compact'
+            throw ir-error; (location + '.layout: expected table, list, or compact')
+    else if kind == 'image'
+        for key in (list; 'id', 'asset', 'alt', 'caption', 'decorative')
+            allowed.append; key
+        optional-kind; value, 'id', 'string', location
+        require-field; value, 'asset', 'string', location
+        optional-kind; value, 'alt', 'string', location
+        optional-kind; value, 'caption', 'string', location
+        optional-kind; value, 'decorative', 'bool', location
+        decorative = (document-text; value, 'decorative') == 'true'
+        alt = document-text; value, 'alt'
+        if not decorative and alt == ''
+            throw ir-error; (location + '.alt: a meaningful image requires alternative text')
+        if decorative and alt != ''
+            throw ir-error; (location + '.alt: a decorative image must have an empty alternative')
+    else if kind == 'exercise'
+        for key in (list; 'id', 'title', 'markdown', 'prompt')
+            allowed.append; key
+        require-field; value, 'id', 'string', location
+        optional-kind; value, 'title', 'string', location
+        markdown = value.field; 'markdown'
+        if markdown.failed
+            markdown = value.field; 'prompt'
+        if markdown.failed or markdown.value.kind != 'string'
+            throw ir-error; (location + '.markdown: required string (legacy prompt accepted)')
+    else if kind == 'diagnostic'
+        throw ir-error; (location + '.type: diagnostic blocks have no defined format-1 field schema; use a diagnostic record and a reject example')
+    else
+        throw ir-error; (location + '.type: unsupported format-1 block type ' + kind)
+    reject-unknown; value, allowed, location
+    return none
+
+function validate-block-list none throws ir-error; value ref document-value, location string
+    require-kind; value, 'list', location
+    index int = 0
+    while index < (value.length;)
+        block = (value.item; index).value
+        validate-ir-block; block, location + '[' + (index + 1) + ']'
+        index = index + 1
+    return none
+
+function validate-sections none throws ir-error; value ref document-value, location string, depth int
+    require-kind; value, 'list', location
+    if depth > 5
+        throw ir-error; (location + ': section nesting exceeds five levels')
+    index int = 0
+    while index < (value.length;)
+        section = (value.item; index).value
+        section-location = location + '[' + (index + 1) + ']'
+        require-kind; section, 'map', section-location
+        allowed list of string = list; 'id'
+        allowed.append; 'title'
+        allowed.append; 'blocks'
+        allowed.append; 'sections'
+        reject-unknown; section, allowed, section-location
+        section-id = require-field; section, 'id', 'string', section-location
+        if section-id.scalar == ''
+            throw ir-error; (section-location + '.id: must not be empty')
+        prior int = 0
+        while prior < index
+            prior-section = (value.item; prior).value
+            prior-id = prior-section.field; 'id'
+            if not prior-id.failed and prior-id.value.scalar == section-id.scalar
+                throw ir-error; (section-location + '.id: duplicate section id ' + section-id.scalar)
+            prior = prior + 1
+        require-field; section, 'title', 'string', section-location
+        blocks = section.field; 'blocks'
+        children = section.field; 'sections'
+        if not blocks.failed
+            validate-block-list; blocks.value, section-location + '.blocks'
+        if not children.failed
+            validate-sections; children.value, section-location + '.sections', depth + 1
+        index = index + 1
+    return none
+
+public function validate-ir-record none throws ir-error; value ref document-value
+    require-kind; value, 'map', 'record'
+    version = require-field; value, 'format', 'integer', 'record'
+    if version.scalar != '1'
+        throw ir-error; ('record.format: unsupported format version ' + version.scalar)
+    allowed list of string = list; 'format'
+    for key in (list; 'id', 'kind', 'surface', 'lifecycle', 'documentation', 'provenance', 'implementation')
+        allowed.append; key
+    reject-unknown; value, allowed, 'record'
+    record-id = require-field; value, 'id', 'string', 'record'
+    if record-id.scalar == ''
+        throw ir-error; 'record.id: must not be empty'
+    record-kind = require-field; value, 'kind', 'string', 'record'
+    if not (contains-id; (list; 'manual', 'topic', 'chapter', 'appendix', 'namespace', 'index', 'glossary', 'syntax', 'statement', 'expression', 'operator', 'literal', 'protocol', 'descriptor', 'class', 'interface', 'trait', 'function', 'method-family', 'method', 'property', 'field', 'constant', 'command', 'option', 'manifest-key', 'diagnostic'), record-kind.scalar)
+        throw ir-error; ('record.kind: unknown format-1 record kind ' + record-kind.scalar)
+    surface = document-field; value, 'surface'
+    if surface.kind != 'none' and surface.kind != 'map' and surface.kind != 'string'
+        throw ir-error; 'record.surface: expected a structured surface, legacy namespace string, or null'
+    optional-kind; value, 'lifecycle', 'map', 'record'
+    optional-kind; value, 'provenance', 'map', 'record'
+    documentation = require-field; value, 'documentation', 'map', 'record'
+    documentation-allowed list of string = list; 'status'
+    for key in (list; 'title', 'title-style', 'summary', 'tags', 'callables', 'blocks', 'sections', 'see-also', 'notes', 'errors', 'examples')
+        documentation-allowed.append; key
+    reject-unknown; documentation, documentation-allowed, 'record.documentation'
+    for name in (list; 'title', 'title-style', 'summary', 'status')
+        optional-kind; documentation, name, 'string', 'record.documentation'
+    for name in (list; 'tags', 'notes', 'errors')
+        values = document-field; documentation, name
+        if values.kind != 'none'
+            require-kind; values, 'list', 'record.documentation.' + name
+            item int = 0
+            while item < (values.length;)
+                member = (values.item; item).value
+                require-kind; member, 'string', 'record.documentation.' + name
+                item = item + 1
+    related = document-field; documentation, 'see-also'
+    if related.kind != 'none'
+        require-kind; related, 'list', 'record.documentation.see-also'
+        item int = 0
+        while item < (related.length;)
+            target = (related.item; item).value
+            if target.kind == 'map'
+                reject-unknown; target, (list; 'id', 'label'), 'record.documentation.see-also'
+                require-field; target, 'id', 'string', 'record.documentation.see-also'
+                optional-kind; target, 'label', 'string', 'record.documentation.see-also'
+            else
+                require-kind; target, 'string', 'record.documentation.see-also'
+            item = item + 1
+    examples = document-field; documentation, 'examples'
+    if examples.kind != 'none'
+        validate-block-list; examples, 'record.documentation.examples'
+    sections = documentation.field; 'sections'
+    if not sections.failed
+        validate-sections; sections.value, 'record.documentation.sections', 1
+    blocks = documentation.field; 'blocks'
+    if not blocks.failed
+        validate-block-list; blocks.value, 'record.documentation.blocks'
+    return none
+
+
+public function validate-ir-manifest none throws ir-error; value ref document-value
+    require-kind; value, 'map', 'manifest'
+    version = require-field; value, 'format', 'integer', 'manifest'
+    if version.scalar != '1'
+        throw ir-error; ('manifest.format: unsupported format version ' + version.scalar)
+    allowed list of string = list; 'format'
+    for key in (list; 'title', 'publication', 'landing', 'navigation', 'imports', 'profiles')
+        allowed.append; key
+    reject-unknown; value, allowed, 'manifest'
+    require-field; value, 'title', 'string', 'manifest'
+    publication = value.field; 'publication'
+    if not publication.failed
+        require-kind; publication.value, 'map', 'manifest.publication'
+        publication-allowed list of string = list; 'id', 'kind'
+        reject-unknown; publication.value, publication-allowed, 'manifest.publication'
+        require-field; publication.value, 'id', 'string', 'manifest.publication'
+        kind = require-field; publication.value, 'kind', 'string', 'manifest.publication'
+        if kind.scalar != 'reference' and kind.scalar != 'book'
+            throw ir-error; 'manifest.publication.kind: expected reference or book'
+    optional-kind; value, 'landing', 'string', 'manifest'
+    navigation = require-field; value, 'navigation', 'list', 'manifest'
+    publication-metadata = document-field; value, 'publication'
+    validate-navigation; navigation, 'manifest.navigation', 'none', (document-text; publication-metadata, 'kind', 'reference')
+    return none

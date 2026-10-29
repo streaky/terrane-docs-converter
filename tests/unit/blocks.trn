@@ -1,0 +1,121 @@
+namespace docs-converter
+
+from /core/testing import assert, deny, test-failure
+from /core/documents/yaml import parse-yaml, default-yaml-options
+from /core/errors import throwable
+
+function test-structured-block-rendering-preserves-contracts none throws throwable;
+    document = instance semantic-document; 'Block guide', 'guide', 'book', ''
+    record = instance semantic-record; 'chapter.blocks', 'chapter', 'Blocks', '', '1'
+    on-run-value = parse-yaml; 'type: example\nid: on-run\ntitle: On-run response\nlanguage: text\nmode: illustrative\nsource:\n  language: text\n  text: "print; \'hello\'"\nresponse:\n  kind: text\n  language: text\n  display: on-run\n  content: "ON_RUN_DISCLOSED"\nannotations:\n  - id: note-line\n    file: null\n    lines: {start: 1, end: 1}\n    markdown: "Explain this line."\n', (default-yaml-options;)
+    deny; on-run-value.failed
+    on-run = project-block; on-run-value.value
+    record.blocks.append; on-run
+    hidden-value = parse-yaml; 'type: example\nid: hidden\ntitle: Hidden response\nlanguage: text\nmode: illustrative\nsource: safe\nresponse:\n  kind: text\n  language: text\n  display: hidden\n  content: "MUST_NOT_APPEAR"\n', (default-yaml-options;)
+    deny; hidden-value.failed
+    hidden = project-block; hidden-value.value
+    record.blocks.append; hidden
+    table-value = parse-yaml; 'type: table\nid: typed-table\ntitle: Typed values\nshow-header: false\ncolumns:\n  - {id: label, title: Label, cell: text}\n  - {id: names, title: Names, cell: code-list}\nrows:\n  - label: Public API\n    names: [alpha, beta]\n', (default-yaml-options;)
+    deny; table-value.failed
+    table = project-block; table-value.value
+    record.blocks.append; table
+    admonition-value = parse-yaml; 'type: admonition\nid: rationale\nkind: rationale\ntitle: Why this is so\nmarkdown: "A documented design choice."\n', (default-yaml-options;)
+    deny; admonition-value.failed
+    admonition = project-block; admonition-value.value
+    record.blocks.append; admonition
+    rule-value = parse-yaml; 'type: rule\nid: rule.sample.order\nlevel: must\nsince: null\nevidence: [calls/order]\nmarkdown: "Arguments are evaluated in order."\n', (default-yaml-options;)
+    deny; rule-value.failed
+    rule = project-block; rule-value.value
+    record.blocks.append; rule
+    exercise-a-value = parse-yaml; 'type: exercise\nid: first-task\ntitle: First task\nmarkdown: "Try this."\n', (default-yaml-options;)
+    deny; exercise-a-value.failed
+    exercise-a = project-block; exercise-a-value.value
+    record.blocks.append; exercise-a
+    exercise-b-value = parse-yaml; 'type: exercise\nid: second-task\ntitle: Second task\nmarkdown: "Then this."\n', (default-yaml-options;)
+    deny; exercise-b-value.failed
+    exercise-b = project-block; exercise-b-value.value
+    record.blocks.append; exercise-b
+    files-value = parse-yaml; 'type: example\nid: project\ntitle: Project example\nlanguage: terrane\nmode: illustrative\nfiles:\n  - path: package.toml\n    language: toml\n    source: "[package]"\n  - path: app/main.trn\n    language: terrane\n    source: "function main; none"\nentry: package.toml\n', (default-yaml-options;)
+    deny; files-value.failed
+    files = project-block; files-value.value
+    record.blocks.append; files
+    grammar-value = parse-yaml; 'type: grammar\nid: grammar.example\nnotation: terrane-ebnf\ngrammar: \"Function = \\"function\\" Identifier ;\"\n', (default-yaml-options;)
+    deny; grammar-value.failed
+    grammar = project-block; grammar-value.value
+    record.blocks.append; grammar
+    term-value = parse-yaml; 'type: term\nid: term.example\nname: stable term\nmarkdown: \"A useful definition.\"\n', (default-yaml-options;)
+    deny; term-value.failed
+    term = project-block; term-value.value
+    record.blocks.append; term
+    document.records.append; record
+    renderer = instance html-renderer; (instance plain-example-highlighter;)
+    html = renderer.render; document
+    deny; html.failed
+    assert; (html.content.contains; '<details class="response">')
+    assert; (html.content.contains; 'ON_RUN_DISCLOSED')
+    deny; (html.content.contains; 'MUST_NOT_APPEAR')
+    assert; (html.content.contains; 'class="visually-hidden"')
+    assert; (html.content.contains; '<code>alpha</code>')
+    assert; (html.content.contains; '<code>beta</code>')
+    assert; (html.content.contains; '<h4>Rationale: Why this is so</h4>')
+    assert; (html.content.contains; '<code>calls/order</code>')
+    assert; (html.content.contains; 'Exercise 1: First task')
+    assert; (html.content.contains; 'Exercise 2: Second task')
+    assert; (html.content.contains; 'package.toml')
+    assert; (html.content.contains; 'app/main.trn')
+    assert; (html.content.contains; 'lines 1–1:')
+    assert; (html.content.contains; 'Explain this line.')
+    assert; (html.content.contains; 'A useful definition.')
+    markdown-rendering = instance markdown-renderer; (instance plain-example-highlighter;)
+    markdown = markdown-rendering.render; document
+    deny; markdown.failed
+    assert; (markdown.content.contains; 'Function = "function" Identifier ;')
+    assert; (markdown.content.contains; 'ON_RUN_DISCLOSED')
+    deny; (markdown.content.contains; 'MUST_NOT_APPEAR')
+    return none
+
+function test-entity-index-queries-assembled-registry none throws throwable;
+    document = instance semantic-document; 'Registry guide', 'registry', 'book', ''
+    page = instance semantic-record; 'chapter.index', 'chapter', 'Index', '', '1'
+    alpha-value = parse-yaml; 'id: api.core.types.string.alpha\nkind: method\nsurface: {symbol: alpha, owner: api.core.types.string}\nlifecycle: {status: current}\ndocumentation: {title: Alpha method}\n', (default-yaml-options;)
+    deny; alpha-value.failed
+    alpha = instance semantic-record; 'api.core.types.string.alpha', 'method', 'Alpha method', '', ''
+    alpha.ir = alpha-value.value
+    document.registry.append; alpha
+    beta-value = parse-yaml; 'id: api.core.types.string.beta\nkind: method\nsurface: {symbol: beta, owner: api.core.types.string}\nlifecycle: {status: deprecated}\ndocumentation: {title: Beta method}\n', (default-yaml-options;)
+    deny; beta-value.failed
+    beta = instance semantic-record; 'api.core.types.string.beta', 'method', 'Beta method', '', ''
+    beta.ir = beta-value.value
+    document.registry.append; beta
+    other-value = parse-yaml; 'id: api.core.types.number.alpha\nkind: method\nsurface: {symbol: alpha, owner: api.core.types.number}\nlifecycle: {status: current}\ndocumentation: {title: Other owner method}\n', (default-yaml-options;)
+    deny; other-value.failed
+    other = instance semantic-record; 'api.core.types.number.alpha', 'method', 'Other owner method', '', ''
+    other.ir = other-value.value
+    document.registry.append; other
+    index-value = parse-yaml; 'type: entity-index\nquery:\n  owner: api.core.types.string\n  kinds: [method]\n  statuses: [current]\nsort: symbol\nlayout: table\n', (default-yaml-options;)
+    deny; index-value.failed
+    index-block = instance semantic-block; 'entity-index', '', '', '', '', '', ''
+    index-block.ir = index-value.value
+    page.blocks.append; index-block
+    document.records.append; page
+    renderer = instance html-renderer; (instance plain-example-highlighter;)
+    html = renderer.render; document
+    deny; html.failed
+    assert; (html.content.contains; '<code>alpha</code></a>')
+    assert; (html.content.contains; 'Alpha method')
+    deny; (html.content.contains; 'Beta method')
+    deny; (html.content.contains; 'Other owner method')
+    return none
+
+function test-markdown-blocks-use-safe-fences-and-addressable-ids none throws test-failure;
+    document = instance semantic-document; 'Fence guide', 'fence-guide', 'book', ''
+    record = instance semantic-record; 'chapter.fences', 'chapter', 'Fences', '', '1'
+    example = instance semantic-block; 'example', 'backtick-source', 'Nested fence', 'text', '', 'before\n```\nafter', ''
+    record.blocks.append; example
+    document.records.append; record
+    renderer = instance markdown-renderer; (instance plain-example-highlighter;)
+    markdown = renderer.render; document
+    deny; markdown.failed
+    assert; (markdown.content.contains; '<a id="backtick-source"></a>')
+    assert; (markdown.content.contains; '````text\nbefore\n```\nafter\n````')
+    return none

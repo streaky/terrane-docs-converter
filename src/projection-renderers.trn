@@ -1,0 +1,78 @@
+namespace docs-converter
+
+from /core/collections import list
+from /core/documents import make-document-string
+from /streaky/template import template-engine
+from /generated/template/docs-converter import make-template-engine
+
+public class html-renderer implements document-renderer
+    highlighter example-highlighter = instance plain-example-highlighter;
+    private engine template-engine = make-template-engine;
+
+    function construct; highlighter example-highlighter
+        this.highlighter = highlighter
+
+    function render render-result; document ref semantic-document
+        return render-publication; this.engine, 'document.html', document, this.highlighter, true
+function json-string string; value string
+    return (make-document-string; value).encoded
+
+function json-string-list string; values ref (list of string)
+    encoded string = '['
+    value-index int = 0
+    for value in values
+        if value-index > 0
+            encoded = encoded + ','
+        encoded = encoded + (json-string; value)
+        value-index = value-index + 1
+    return encoded + ']'
+
+function json-block-list string; blocks ref (list of semantic-block)
+    encoded string = '['
+    block-index int = 0
+    for block in blocks
+        if block-index > 0
+            encoded = encoded + ','
+        evidence = json-string-list; block.evidence
+        encoded = encoded + '{"kind":' + (json-string; block.kind) + ',"id":' + (json-string; block.id) + ',"title":' + (json-string; block.title) + ',"language":' + (json-string; block.language) + ',"body":' + (json-string; block.body) + ',"source":' + (json-string; block.source) + ',"response":' + (json-string; block.response) + ',"since":' + (json-string; block.since) + ',"evidence":' + evidence + ',"ir":' + block.ir-json + '}'
+        block-index = block-index + 1
+    return encoded + ']'
+
+public class json-renderer implements document-renderer
+    function render render-result; document ref semantic-document
+        result = instance render-result;
+        records string = '['
+        record-index int = 0
+        for record in document.records
+            if record-index > 0
+                records = records + ','
+            sections string = '['
+            section-index int = 0
+            for section in record.sections
+                if section-index > 0
+                    sections = sections + ','
+                blocks = json-block-list; section.blocks
+                sections = sections + '{"id":' + (json-string; section.id) + ',"title":' + (json-string; section.title) + ',"depth":' + section.depth + ',"blocks":' + blocks + ',"ir":' + section.ir-json + '}'
+                section-index = section-index + 1
+            sections = sections + ']'
+            blocks = json-block-list; record.blocks
+            related = json-string-list; record.related
+            records = records + '{"id":' + (json-string; record.id) + ',"kind":' + (json-string; record.kind) + ',"title":' + (json-string; record.title) + ',"summary":' + (json-string; record.summary) + ',"number":' + (json-string; record.number) + ',"publication":' + (json-string; record.publication-id) + ',"source":' + (json-string; record.source-path) + ',"blocks":' + blocks + ',"sections":' + sections + ',"related":' + related + ',"ir":' + record.ir-json + '}'
+            record-index = record-index + 1
+        records = records + ']'
+        registry = instance prose-buffer;
+        registry.append; '['
+        emitted int = 0
+        for entry in document.registry
+            selected bool = false
+            for record in document.records
+                if record.id == entry.id
+                    selected = true
+            if not selected
+                if emitted > 0
+                    registry.append; ','
+                registry.append; ('{"id":' + (json-string; entry.id) + ',"publication":' + (json-string; entry.publication-id) + ',"source":' + (json-string; entry.source-path) + ',"ir":' + entry.ir-json + '}')
+                emitted = emitted + 1
+        registry.append; ']'
+        result.content = '{"format":1,"title":' + (json-string; document.title) + ',"publication":{"id":' + (json-string; document.publication-id) + ',"kind":' + (json-string; document.publication-kind) + '},"landing":' + (json-string; document.landing) + ',"imports":' + (json-string-list; document.imports) + ',"manifest":' + document.ir.encoded + ',"records":' + records + ',"registry":' + (registry.text;) + '}\n'
+        return result

@@ -1,0 +1,58 @@
+namespace docs-converter
+
+from /core/filesystem/paths import path
+from /core/errors import decode-error
+from /core/filesystem import filesystem-capability, filesystem-read-bounded, filesystem-write-atomic
+
+public class text-result
+    failed bool = false
+    message string = ''
+    value string = ''
+
+public class bounded-text-reader
+    limit int = 67108864
+
+    function construct; limit int = 67108864
+        this.limit = limit
+
+    function read text-result; source string
+        result = instance text-result;
+        authority = filesystem-capability;
+        data = filesystem-read-bounded; authority, (instance path; source), this.limit
+        if data.failed
+            result.failed = true
+            result.message = data.message
+            return result
+        if data.completed >= this.limit
+            result.failed = true
+            result.message = 'file exceeds configured read limit'
+            return result
+        try
+            result.value = data.data.decode; utf8
+        catch decode-error
+            result.failed = true
+            result.message = 'file is not valid UTF-8'
+        return result
+
+public class atomic-text-writer
+
+    function write sink-result; output string, content string
+        result = instance sink-result;
+        authority = filesystem-capability;
+        written = filesystem-write-atomic; authority, (instance path; output), (content.encode; utf8)
+        result.failed = written.failed
+        result.message = written.message
+        return result
+
+public class file-sink implements output-sink
+    writer atomic-text-writer = instance atomic-text-writer;
+
+    function write sink-result; output string, content string
+        return this.writer.write; output, content
+
+public class memory-sink implements output-sink
+    content string = ''
+
+    mutable function write sink-result; output string, content string
+        this.content = content
+        return instance sink-result;

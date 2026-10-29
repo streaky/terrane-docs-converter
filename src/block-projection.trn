@@ -1,0 +1,38 @@
+namespace docs-converter
+
+from /core/documents import document-value
+
+function project-block semantic-block throws ir-error; source ref document-value
+    validate-ir-block; source
+    kind = document-text; source, 'type'
+    title = document-text; source, 'title'
+    language = document-text; source, 'language', 'text'
+    body = document-text; source, 'markdown'
+    code string = ''
+    response string = ''
+    if kind == 'grammar'
+        code = document-text; source, 'grammar', (document-text; source, 'source')
+        body = ''
+    else if kind == 'term'
+        body = document-text; source, 'markdown', (document-text; source, 'definition')
+        title = document-text; source, 'name'
+    else if kind == 'exercise'
+        body = document-text; source, 'markdown', (document-text; source, 'prompt')
+    else if kind == 'example'
+        raw-source = document-field; source, 'source'
+        code = example-source-text; raw-source
+        if raw-source.kind == 'map'
+            language = document-text; raw-source, 'language', language
+        raw-response = document-field; source, 'response'
+        if raw-response.kind == 'map'
+            response = document-text; raw-response, 'content'
+        else
+            response = document-text; source, 'stdout', (document-text; source, 'return_value')
+        title = document-text; source, 'title', (document-text; source, 'caption')
+        body = document-text; source, 'markdown', (document-text; source, 'caption')
+    block = instance semantic-block; kind, (document-text; source, 'id'), title, language, body, code, response
+    block.ir = source.to-document;
+    block.ir-json = source.encoded
+    block.since = document-text; source, 'since'
+    block.evidence = document-string-items; (document-field; source, 'evidence')
+    return block

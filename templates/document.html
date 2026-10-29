@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>{{ title }}</title><style>.visually-hidden{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}table{border-collapse:collapse}th,td{padding:.3em .6em;text-align:left;vertical-align:top}pre{overflow:auto}.metadata dt{font-weight:bold}.metadata dd{margin-bottom:.3em}.page-break{display:none}@media print{pre{white-space:pre-wrap;overflow-wrap:anywhere;overflow:visible}article[data-kind="chapter"]{break-before:page;page-break-before:always}.page-break{display:block;break-after:page;page-break-after:always}}</style></head><body><header><h1>{{ title }}</h1></header>
+{% if navigation %}<nav aria-label="Publication contents"><ul>{% for node in navigation %}{% include 'navigation.html' %}{% endfor %}</ul></nav>
+{% endif %}<main>{% for record in records %}<article id="{{ record.id }}" data-kind="{{ record.kind }}"{% if record.number %} data-number="{{ record.number }}"{% endif %}>
+<h2>{% if record.number %}{{ record.number }}. {% endif %}{% if record.code-title %}<code>{{ record.title }}</code>{% else %}{{ record.title }}{% endif %}</h2>
+{% if record.groups %}<nav aria-label="Breadcrumb"><ol><li>{{ title }}</li>{% for group in record.groups %}<li>{{ group }}</li>{% endfor %}<li>{{ record.title }}</li></ol></nav>{% endif %}
+{% if record.has-neighbors %}<nav aria-label="Chapter navigation">{% if record.previous-url %}<a rel="prev" href="{{ record.previous-url }}">Previous: {{ record.previous-title }}</a>{% endif %}{% if record.next-url %}<a rel="next" href="{{ record.next-url }}">Next: {{ record.next-title }}</a>{% endif %}</nav>{% endif %}
+{% if record.metadata %}<dl class="metadata">{% for item in record.metadata %}<dt>{{ item.name }}</dt><dd>{{ item.value }}</dd>{% endfor %}</dl>
+{% endif %}{% if record.tags %}<ul class="tags">{% for tag in record.tags %}<li>{{ tag }}</li>{% endfor %}</ul>
+{% endif %}{% if record.replacement %}<p class="replacement">Replacement: <a href="{{ record.replacement-url }}">{{ record.replacement-title }}</a></p>
+{% endif %}{% if record.summary %}<div class="summary">{{ record.summary|safe }}</div>
+{% endif %}{% if record.surface.visible %}{% include 'surface.html' %}{% endif %}{% for block in record.blocks %}{% include 'block.html' %}{% endfor %}{% for section in record.sections %}{% for close in section.closes %}</section>
+{% endfor %}<section id="{{ section.id }}">
+<h{{ section.level }}>{{ section.title }}</h{{ section.level }}>
+{% for block in section.blocks %}{% include 'block.html' %}{% endfor %}{% endfor %}{% for close in record.section-closes %}</section>
+{% endfor %}{% if record.related %}<nav class="related" aria-label="See also"><h3>See also</h3><ul>{% for target in record.related %}<li><a href="{{ target.url }}">{{ target.title }}</a></li>{% endfor %}</ul></nav>
+{% endif %}</article>
+{% endfor %}</main></body></html>

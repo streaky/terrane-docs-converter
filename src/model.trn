@@ -1,0 +1,131 @@
+namespace docs-converter
+
+from /core/collections import list
+from /core/documents import document-value, make-document-none
+
+public class semantic-block
+    kind string = 'markdown'
+    id string = ''
+    title string = ''
+    language string = ''
+    body string = ''
+    source string = ''
+    response string = ''
+    since string = ''
+    evidence list of string
+    ir-json string = 'null'
+    ir document-value = make-document-none;
+
+    function construct; kind string, id string, title string, language string, body string, source string, response string
+        this.kind = kind
+        this.id = id
+        this.title = title
+        this.language = language
+        this.body = body
+        this.source = source
+        this.response = response
+
+public class semantic-section
+    id string = ''
+    title string = ''
+    depth int = 1
+    blocks list of semantic-block
+    ir-json string = 'null'
+    ir document-value = make-document-none;
+
+    function construct; id string, title string, depth int
+        this.id = id
+        this.title = title
+        this.depth = depth
+
+public class semantic-record
+    id string = ''
+    kind string = 'topic'
+    title string = ''
+    summary string = ''
+    number string = ''
+    blocks list of semantic-block
+    sections list of semantic-section
+    related list of string
+    ir-json string = 'null'
+    ir document-value = make-document-none;
+    source-root string = ''
+    source-path string = ''
+    publication-id string = 'reference'
+    groups list of string
+
+    function construct; id string, kind string, title string, summary string, number string
+        this.id = id
+        this.kind = kind
+        this.title = title
+        this.summary = summary
+        this.number = number
+
+class reserved-page
+    id string = ''
+    publication string = ''
+
+    function construct; id string, publication string
+        this.id = id
+        this.publication = publication
+
+public class semantic-document
+    format int = 1
+    title string = ''
+    publication-id string = ''
+    publication-kind string = 'reference'
+    landing string = ''
+    records list of semantic-record
+    registry list of semantic-record
+    imports list of string
+    sequence list of string
+    reserved list of reserved-page
+    source-root string = ''
+    ir document-value = make-document-none;
+    validated bool = false
+
+    function construct; title string, publication-id string, publication-kind string, landing string
+        this.title = title
+        this.publication-id = publication-id
+        this.publication-kind = publication-kind
+        this.landing = landing
+
+public class load-result
+    failed bool = false
+    message string = ''
+    document semantic-document = instance semantic-document; '', '', 'reference', ''
+
+public class validation-result
+    valid bool = true
+    messages list of string
+
+    mutable function reject; message string
+        this.valid = false
+        this.messages.append; message
+
+public class render-result
+    failed bool = false
+    message string = ''
+    content string = ''
+
+public class sink-result
+    failed bool = false
+    message string = ''
+
+public interface documentation-source
+    function load load-result; root string, selected-record string|none
+
+public interface document-validator
+    function validate validation-result; document ref semantic-document
+
+public interface document-renderer
+    function render render-result; document ref semantic-document
+
+public interface output-sink
+    mutable function write sink-result; output string, content string
+
+public interface pdf-backend
+    function write-pdf sink-result; document ref semantic-document, output string
+
+public interface example-highlighter
+    function highlight string; language string, source string

@@ -1,0 +1,66 @@
+namespace docs-converter
+
+from /core/testing import assert, deny, test-failure
+from /core/documents/yaml import parse-yaml, default-yaml-options
+from /core/collections import list
+
+function expect-ir-error none throws test-failure; source string, expected-location string
+    parsed = parse-yaml; source, (default-yaml-options;)
+    deny; parsed.failed
+    caught bool = false
+    try
+        validate-ir-record; parsed.value
+    catch ir-error as error
+        caught = true
+        assert; (error.message.contains; expected-location)
+    assert; caught
+    return none
+
+function test-ir-record-rejects-unknown-format-version none throws test-failure;
+    expect-ir-error; 'format: 2\nid: sample.record\nkind: topic\ndocumentation: {sections: []}\n', 'record.format'
+    return none
+
+function test-ir-block-rejects-unknown-type none throws test-failure;
+    parsed = parse-yaml; 'type: widget\n', (default-yaml-options;)
+    deny; parsed.failed
+    caught bool = false
+    try
+        validate-ir-block; parsed.value, 'record.documentation.blocks[1]'
+    catch ir-error as error
+        caught = true
+        assert; (error.message.contains; '.type')
+    assert; caught
+    return none
+
+function test-ir-block-rejects-invalid-table-shape none throws test-failure;
+    parsed = parse-yaml; 'type: table\nid: sample-table\ntitle: Sample\nshow-header: true\ncolumns: []\nrows: [{}]\n', (default-yaml-options;)
+    deny; parsed.failed
+    caught bool = false
+    try
+        validate-ir-block; parsed.value, 'table'
+    catch ir-error as error
+        caught = true
+        assert; (error.message.contains; 'table.columns')
+    assert; caught
+    return none
+
+
+function test-ir-record-rejects-unknown-top-level-field none throws test-failure;
+    expect-ir-error; 'format: 1\nid: sample.record\nkind: topic\nunexpected: true\ndocumentation: {sections: []}\n', 'record.unexpected'
+    return none
+
+function test-ir-record-rejects-duplicate-local-section-identities none throws test-failure;
+    expect-ir-error; 'format: 1\nid: sample.record\nkind: topic\ndocumentation:\n  sections:\n    - {id: same, title: First}\n    - {id: same, title: Second}\n', '.id: duplicate section id'
+    return none
+
+function test-page-break-rejects-prose-and-nonstring-identity none throws test-failure;
+    for source in (list; 'type: page-break\nmarkdown: not prose', 'type: page-break\nid: 42')
+        parsed = parse-yaml; source, (default-yaml-options;)
+        caught bool = false
+        try
+            validate-ir-block; parsed.value, 'break'
+        catch ir-error as error
+            caught = true
+            assert; (error.message.contains; 'break.')
+        assert; caught
+    return none

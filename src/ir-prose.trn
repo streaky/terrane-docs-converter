@@ -1,0 +1,123 @@
+namespace docs-converter
+
+from /core/collections import list, range
+from /core/codecs import bytes-from-octets
+from /core/errors import throwable
+from /core/documents import document-value
+from /core/documents/json import parse-json, default-json-options
+
+class prose-buffer
+    octets list of uint8
+
+    mutable function append; text string
+        for octet in (text.encode; utf8)
+            this.octets.append; octet
+
+    mutable function copy; source ref bytes, start int, end int
+        index = start
+        while index < end
+            this.octets.append; source[index]
+            index = index + 1
+
+    function text string;
+        complete = bytes-from-octets; this.octets
+        return rust
+            String::from_utf8(complete).expect("prose buffers contain complete validated UTF-8 fragments")
+
+function text-fragment string; source ref bytes, start int, end int
+    return (source[(range; start, end)]).decode; utf8
+
+function validate-markdown-prose none throws ir-error; source string, location string, allow-code bool = false
+    problem string = rust
+        if allow_code {
+            crate::markdown_policy::problem_allow_code(&source)
+        } else {
+            crate::markdown_policy::problem(&source)
+        }
+    if problem != ''
+        throw ir-error; (location + ': ' + problem)
+    return none
+
+function linked-prose string throws throwable; document ref semantic-document, record ref semantic-record, source string, validating bool = false, allow-code bool = false
+    legacy = record.source-path.contains.end; '.md'
+    if not legacy and (validating or not document.validated)
+        validate-markdown-prose; source, record.id, allow-code
+    raw = source.encode; utf8
+    encoded string = rust
+        crate::markdown_policy::ast_metadata(&source)
+    parsed = parse-json; encoded, (default-json-options;)
+    if parsed.failed
+        throw ir-error; (record.id + ': unable to inspect Markdown positions')
+    ranges = document-field; parsed.value, 'code'
+    range-index int = 0
+    range-start int = raw.length
+    range-end int = raw.length
+    output = instance prose-buffer;
+    index int = 0
+    copied int = 0
+    while index < raw.length
+        if range-index < (ranges.length;) and index >= range-end
+            range-index = range-index + 1
+        if range-index < (ranges.length;) and (range-start == raw.length or index >= range-end)
+            current-range = (ranges.item; range-index).value
+            range-start = legacy-offset; (current-range.item; 0).value, raw.length, record.id
+            range-end = legacy-offset; (current-range.item; 1).value, raw.length, record.id
+        if index >= range-start and index < range-end
+            index = range-end
+        else if raw[index] == 92 and index + 1 < raw.length
+            index = index + 2
+        else if raw[index] == 91 and index + 1 < raw.length and raw[index + 1] == 91
+            end = index + 2
+            separator int = -1
+            while end + 1 < raw.length and not (raw[end] == 93 and raw[end + 1] == 93)
+                if raw[end] == 124 and separator < 0
+                    separator = end
+                end = end + 1
+            if end + 1 >= raw.length
+                throw ir-error; (record.id + ': unterminated manual reference')
+            target-end = end
+            if separator >= 0
+                target-end = separator
+            target = text-fragment; raw, index + 2, target-end
+            destination = find-reference; document, record, target
+            link-text = escaped-link-label; destination.display-label
+            if destination.code-label
+                delimiter = code-fence; destination.display-label
+                link-text = delimiter + ' ' + destination.display-label + ' ' + delimiter
+            if separator >= 0
+                link-text = text-fragment; raw, separator + 1, end
+                if (link-text.contains; '[') or (link-text.contains; ']') or (link-text.contains; '\n')
+                    throw ir-error; (record.id + ': invalid manual-reference label')
+            if not validating
+                output.copy; raw, copied, index
+                output.append; ('[' + link-text + '](' + (destination-url; document, destination) + ')')
+            index = end + 2
+            copied = index
+        else
+            index = index + 1
+    if validating
+        return ''
+    output.copy; raw, copied, raw.length
+    return output.text;
+
+function render-prose string throws throwable; document ref semantic-document, record ref semantic-record, source string, html bool, allow-code bool = false
+    linked = linked-prose; document, record, source, false, allow-code
+    if html
+        return markdown-html; linked
+    return linked
+
+function validate-prose-fields none throws throwable; document ref semantic-document, record ref semantic-record, value ref document-value, all-text bool = false, allow-code bool = false
+    if all-text and value.kind == 'string'
+        linked-prose; document, record, value.scalar, true, allow-code
+    else if value.kind == 'map'
+        for index in (range; 0, (value.length;))
+            key = value.key; index
+            child = document-field; value, key
+            prose = all-text or key == 'markdown' or key == 'summary' or key == 'caption' or key == 'definition' or key == 'prompt' or key == 'callables' or key == 'notes' or key == 'errors'
+            exercise-code = (document-text; value, 'type') == 'exercise' and (key == 'markdown' or key == 'prompt')
+            validate-prose-fields; document, record, child, prose, exercise-code
+    else if value.kind == 'list'
+        for index in (range; 0, (value.length;))
+            child = (value.item; index).value
+            validate-prose-fields; document, record, child, all-text, allow-code
+    return none

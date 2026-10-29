@@ -1,2 +1,91 @@
 # terrane-docs-converter
 Converter for the Terrane documentation IR to readable formats, built on SOLID principles.
+
+The converter loads the format-1 YAML IR described by `manual/spec.md`, projects it into a small semantic model, validates that model, and sends it through interchangeable renderers and sinks.
+
+## Outputs
+
+- `markdown`: one Markdown publication
+- `html`: structured HTML with stable record, section, and block IDs
+- `json`: the normalized semantic document, original manifest, raw record/block IR, and imported registry
+- `pdf`: a complete book or one selected chapter
+
+HTML is rendered from the semantic model rather than by round-tripping the whole publication through Markdown. Authored Markdown fields are converted as individual fragments, while IR identity, hierarchy, block kinds, example languages, and cross-reference links remain available to the HTML renderer.
+
+PDF uses that same HTML directly with Chromium's print engine: YAML IR → semantic model → HTML DOM → PDF. It never serializes the publication to Markdown. The former `pdf_oxide::Pdf::from_html` backend converted HTML to Markdown internally and could damage code/prose boundaries; it is no longer used. PDF output waits for embedded images/fonts, expands on-run response disclosures, preserves hidden responses as hidden, and wraps long preformatted lines for print.
+
+PDF generation requires an installed Chromium/Chrome executable. It is detected on the normal search path; set `CHROME=/absolute/path/to/chrome` when necessary. The converter does not download a browser, disable its sandbox, or fall back to a Markdown-based renderer. HTML, Markdown and JSON commands do not launch Chromium. The browser uses a temporary private profile; on Unix, keep `TMPDIR` short enough for Chromium's Unix-domain sockets (the normal `/tmp` default works).
+
+## Usage
+
+```text
+terrane run . -- <markdown|html|json|pdf> <manual-root> <output> [record-id] [--publication id=root]...
+```
+
+For example:
+
+```text
+terrane run . -- html ../../manual/reference reference.html
+terrane run . -- pdf ../../manual/tutorial-book first-taste.pdf book.first-taste
+```
+
+The optional record ID limits conversion to one topic or chapter. PDF output intentionally accepts only publications whose manifest declares `kind: book`.
+
+Imports resolve by publication ID in sibling directories by default. Repeat `--publication id=root` to override source locations; override paths are relative to the working directory. Imported pages remain in the reference registry, not the rendered publication. Cross-publication links use `<publication-id>.html#<anchor>`, so deploy complete HTML publications under those names. A selected-page output links omitted pages to the complete publication.
+
+Conversion failures are written to stderr and exit with status 1; successful conversions leave stdout empty and write the requested file atomically.
+
+## Development
+
+Use a current Terrane compiler, then run:
+
+```text
+terrane test .
+terrane build .
+```
+
+The end-to-end PDF regression checks real generated PDF text, including code/prose transitions, literal backticks, and response visibility. It requires Chromium/Chrome and Poppler's `pdftotext`; it explicitly skips when either is unavailable. To select the browser in the isolated test environment:
+
+```text
+terrane test . --tier end-to-end --argument /absolute/path/to/chrome --timeout 60s
+```
+
+The Tokio pin must support the stable runtime-ID API used by Terrane's test runtime; the converter currently pins 1.53.0. Keep `terrane-dependencies.lock` in sync through normal Terrane builds rather than editing generated dependency state.
+
+### Rendering templates
+
+HTML and Markdown layouts live in `templates/`. The `streaky/template` dependency points to `../../packages/template`; its exported consumer compiles `document.html`, `document.md`, and their includes during normal builds. Rebuild after editing templates. No manual generator step, runtime template search path, or deployed template directory is needed.
+
+The template package's build-time tool currently requires its compiler-checkout helper dependencies, so keep that checkout layout for source builds. The resulting converter executable does not require the checkout.
+
+Each renderer owns a compiled engine and supplies an independent publication context on every render. HTML templates autoescape titles, IDs, example source, responses, and link targets. Only Markdown fragments already converted by the Markdown dependency use `safe`. Markdown templates preserve their input text without HTML escaping.
+
+Ordinary string composition uses Terrane's string `+` syntax. JSON retains the document encoder for string escaping and is not rendered through templates.
+
+## IR handling and validation
+
+The loader validates the manifest and record/block shapes before projection. Unknown fields and block kinds fail rather than disappearing. Supported formats include Markdown prose, typed tables, rules, grammar, single- and multi-file examples, admonitions, terms, entity indexes, images, exercises, and explicit print page breaks.
+
+- Tables preserve authored column order, typed text/Markdown/code/code-list cells, and accessible hidden headers.
+- Examples retain structured or scalar source text, project file order, entry paths, annotation line ranges, and response metadata. `shown` responses are visible, `on-run` responses get an HTML disclosure or a linear Markdown fallback, and `hidden` responses remain only in machine-readable IR. Fences grow to accommodate backticks in source.
+- Exercises are numbered in page order, including nested sections. API surfaces and callable documentation are rendered from their structured fields; entity indexes query the assembled registry.
+- Manual references resolve pages, globally named rules/terms, and page-local sections, blocks, and annotations. Literal references inside code spans and fences are not resolved. HTML and Markdown receive stable page-qualified local anchors.
+- Book navigation owns chapter/appendix numbers, groups, and ordered contents. YAML record titles cannot be overridden by navigation. Planned slots reserve identities and numbering without appearing in output, links, or previous/next navigation. Unlisted planned/removed records are excluded from the current publication.
+- Every book chapter starts on a fresh printed page, including unnumbered introductory and appendix chapters. Screen HTML remains continuous. A `type: page-break` block (optional page-local `id`, no other fields) forces the following content onto the next printed page. HTML uses a hidden screen marker with print-only `break-after: page`; generated Markdown preserves an empty styled HTML marker, and JSON preserves the IR block. Markdown consumers must retain HTML/styles to honor pagination. An explicit boundary adjacent to a chapter start does not add a blank page.
+- Explicit `.md` book sources use manifest identity and H2 contents, validate their H1/title and H2 order, and preserve CommonMark bodies, tables, fences, and local images without duplicating headings or section bodies. Missing YAML never falls back to a same-named Markdown file.
+- YAML is bounded, rejects duplicate keys, and disallows tags, anchors, and aliases. Record, source, project-file, and asset paths are checked; source and image reads use directory-anchored no-follow access. Raw HTML and unsafe prose URLs fail. Images are embedded from local files; canonical image assets live below `assets/`, while transitional Markdown images resolve relative to the source file. Supported media are SVG, PNG, JPEG, GIF, and WebP. SVG uses a conservative element/attribute policy and forbids active or external content.
+
+This is a converter, not the complete reconciliation/verifier service described by the IR design. It does not execute examples, reconcile compiler snapshots, build a search service, select release profiles, or implement generated navigation queries. Unsupported shapes are diagnosed; they are not silently dropped. Current-publication output includes discovered member records but requires every other published page to be reachable from navigation.
+
+## Design
+
+The application boundary is deliberately small:
+
+- `documentation-source` loads and projects an IR publication.
+- `document-validator` checks semantic publication invariants.
+- `document-renderer` produces textual output.
+- `pdf-backend` produces book PDFs.
+- `output-sink` owns textual delivery.
+- `example-highlighter` leaves syntax highlighting replaceable without coupling it to document loading.
+
+Bounded UTF-8 I/O and semantic-to-template context projection live beside the semantic model. The shared template package owns interpolation, iteration, conditionals, and escaping; the converter no longer maintains a slot-replacement engine. Narrow native helpers supply deterministic source discovery and CommonMark AST inspection/rendering. Publication validation, reference resolution, asset policy, and document structure remain Terrane code. The native Chromium boundary owns the browser/tab lifetime, installs the finished HTML DOM, prints it, and atomically persists PDF bytes. This boundary is required because the current native projection exposes `Arc<Tab>` as opaque; it does not perform document conversion.
