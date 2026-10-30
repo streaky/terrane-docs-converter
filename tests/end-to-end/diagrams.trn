@@ -1,0 +1,127 @@
+namespace docs-converter
+
+from /core/testing import application-artifact, skip, fail as test-fail, assert-equal-string
+from /core/errors import throwable
+
+function test-diagrams-publish-portable-assets-without-partial-failures none throws throwable;
+    artifact = application-artifact;
+    executable string = ''
+    if artifact != none
+        executable = artifact
+    else
+        test-fail; 'end-to-end application artifact was not supplied'
+        return none
+    available bool = rust
+        ["dot", "rsvg-convert"].iter().all(|tool| {
+            std::process::Command::new(tool).arg("--version").output().is_ok()
+        })
+    if not available
+        skip; 'diagram integration requires Graphviz and librsvg'
+        return none
+    problem string = rust
+        (|| -> Result<(), Box<dyn std::error::Error>> {
+            use sha2::{Digest, Sha256};
+            let directory = tempfile::tempdir()?;
+            let root = directory.path().join("manual");
+            let output = directory.path().join("output with spaces");
+            std::fs::create_dir_all(root.join("records"))?;
+            std::fs::create_dir_all(root.join("diagrams"))?;
+            std::fs::create_dir_all(root.join("notes"))?;
+            std::fs::create_dir_all(&output)?;
+            std::fs::write(root.join("manual.yaml"), "format: 1\npublication: {id: regression, kind: book}\ntitle: Diagrams\nlanding: book.diagrams\nnavigation:\n  - source: records/page.yaml\n    contents: []\n")?;
+            std::fs::write(root.join("style.yaml"), r##"
+            version: 1
+            id: regression
+            palette: {paper: '#ffffff', ink: '#222222', muted: '#555555', rule: '#bbbbbb', accent: '#446688', failure: '#884444', success: '#448844', surface: '#ffffff'}
+            typography: {body: DejaVu Sans, heading: DejaVu Serif, mono: DejaVu Sans Mono, body-size: 15, title-size: 30}
+            layout: {node-width: 180, node-height: 96, rank-gap: 96, cross-gap: 64, padding: 40}
+            lines: {width: 2, dash: solid}
+            nodes: {radius: 6}
+            budgets: {nodes: 12, edges: 12, notes: 12, bands: 12, legend: 12}
+            "##)?;
+            let flow = "version: 1\ndiagram: {id: source-flow, title: Source flow, type: flowchart}\nnodes:\n  - {id: source, label: Source, description_ref: ../notes/detail.md}\n  - {id: native, label: Native}\nedges:\n  - {id: build, from: source, to: native, relation: builds}\n";
+            std::fs::write(root.join("diagrams/flow.yaml"), flow)?;
+            std::fs::write(root.join("notes/detail.md"), "Description resolved inside the publication.\n")?;
+            std::fs::write(root.join("records/page.yaml"), r#"
+            format: 1
+            id: book.diagrams
+            kind: chapter
+            lifecycle: {status: current, stability: experimental, since: '0.1'}
+            documentation:
+              status: complete
+              title: Diagrams
+              blocks:
+                - type: diagram
+                  id: file-flow
+                  source: diagrams/flow.yaml
+                  style: style.yaml
+                  alt: 'Source [input] becomes native output.'
+                  caption: 'Preserve the **caption**.'
+                - type: diagram
+                  id: inline-flow
+                  style: style.yaml
+                  alt: Inline diagram
+                  source:
+                    version: 1
+                    diagram: {id: inline-flow, title: Inline flow, type: flowchart, summary: 'Literal [[not-a-manual-target]]'}
+                    nodes: [{id: start, label: Start}, {id: done, label: Done}]
+                    edges: [{id: finish, from: start, to: done, relation: completes}]
+              sections: []
+              see-also: []
+            provenance: {specification: [], conformance: [], compiler: null}
+            "#)?;
+            let convert = |format: &str, filename: &str| {
+                std::process::Command::new(&executable).arg(format).arg(&root).arg(output.join(filename)).output()
+            };
+            for (format, filename) in [("html", "guide.html"), ("markdown", "guide.md")] {
+                let result = convert(format, filename)?;
+                if !result.status.success() || !result.stdout.is_empty() {
+                    return Err(String::from_utf8_lossy(&result.stderr).into_owned().into());
+                }
+            }
+            let html = std::fs::read_to_string(output.join("guide.html"))?;
+            let markdown = std::fs::read_to_string(output.join("guide.md"))?;
+            if html.matches("data:image/svg+xml;base64,").count() != 2
+                || !html.contains("Preserve the <strong>caption</strong>.")
+                || !markdown.contains("Preserve the **caption**.")
+                || !markdown.contains(r"Source \[input\] becomes native output\.") {
+                return Err("diagram vectors, caption, or Markdown alternatives were lost".into());
+            }
+            let assets = output.join("docs-converter-assets/diagrams");
+            let mut baseline = std::collections::BTreeMap::new();
+            for entry in std::fs::read_dir(&assets)? {
+                let path = entry?.path();
+                let bytes = std::fs::read(&path)?;
+                let digest = format!("{:x}.png", Sha256::digest(&bytes));
+                if !bytes.starts_with(b"\x89PNG\r\n\x1a\n") || path.file_name().unwrap() != digest.as_str()
+                    || !markdown.contains(&format!("docs-converter-assets/diagrams/{digest}")) {
+                    return Err("Markdown did not reference its content-addressed PNG".into());
+                }
+                baseline.insert(path.file_name().unwrap().to_owned(), bytes);
+            }
+            if baseline.len() != 2 {
+                return Err("one of the two authored diagrams has no PNG asset".into());
+            }
+            // A new first image must not publish if a later image cannot render.
+            std::fs::write(root.join("diagrams/flow.yaml"), flow.replace("label: Source", "label: Changed source"))?;
+            let mut page = std::fs::read_to_string(root.join("records/page.yaml"))?;
+            let tiny = std::fs::read_to_string(root.join("style.yaml"))?.replace("nodes: 12", "nodes: 1");
+            std::fs::write(root.join("tiny.yaml"), tiny)?;
+            let second_style = page.rfind("style: style.yaml").ok_or("inline pack reference missing")?;
+            page.replace_range(second_style..second_style + "style: style.yaml".len(), "style: tiny.yaml");
+            std::fs::write(root.join("records/page.yaml"), page)?;
+            let failed = convert("markdown", "guide.md")?;
+            if failed.status.success() || !failed.stdout.is_empty() || std::fs::read_to_string(output.join("guide.md"))? != markdown {
+                return Err("failed diagram rendering replaced the main output".into());
+            }
+            let current: std::collections::BTreeMap<_, _> = std::fs::read_dir(&assets)?.map(|entry| {
+                let path = entry?.path();
+                Ok((path.file_name().unwrap().to_owned(), std::fs::read(path)?))
+            }).collect::<Result<_, std::io::Error>>()?;
+            if current != baseline {
+                return Err("failed diagram rendering published a partial PNG asset set".into());
+            }
+            Ok(())
+        })().err().map(|error| error.to_string()).unwrap_or_default()
+    assert-equal-string; problem, ''
+    return none

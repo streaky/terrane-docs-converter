@@ -30,6 +30,13 @@ function project-block semantic-block throws ir-error; source ref document-value
             response = document-text; source, 'stdout', (document-text; source, 'return_value')
         title = document-text; source, 'title', (document-text; source, 'caption')
         body = document-text; source, 'markdown', (document-text; source, 'caption')
+    else if kind == 'diagram'
+        title = document-text; source, 'title'
+        body = document-text; source, 'caption'
+        block = instance semantic-block; kind, (document-text; source, 'id'), title, '', body, '', ''
+        block.ir = source.to-document;
+        block.ir-json = source.encoded
+        return block
     block = instance semantic-block; kind, (document-text; source, 'id'), title, language, body, code, response
     block.ir = source.to-document;
     block.ir-json = source.encoded

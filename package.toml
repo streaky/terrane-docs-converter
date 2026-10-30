@@ -16,6 +16,9 @@ markdown_policy = "native/markdown_policy.rs"
 [terrane-dependencies.streaky.template]
 path = "../../packages/template"
 
+[terrane-dependencies.streaky.diagrams]
+path = "../../packages/diagrams"
+
 [consumers.template]
 tool = "streaky/template::template"
 args = ["--namespace", "generated/template/docs-converter", "--root", "templates", "--template", "document.html", "--template", "document.md"]
@@ -32,6 +35,10 @@ effects = ["filesystem"]
 
 [rust-dependencies.markdown]
 version = "=1.0.0"
+effects = ["build"]
+
+[rust-dependencies.sha2]
+version = "=0.10.9"
 effects = ["build"]
 
 [rust-dependencies.tokio]

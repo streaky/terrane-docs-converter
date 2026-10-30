@@ -1,6 +1,6 @@
 namespace docs-converter
 
-from /core/filesystem/paths import path
+from /core/filesystem/paths import path, path-parent, join-path
 from /core/errors import decode-error
 from /core/filesystem import filesystem-capability, filesystem-read-bounded, filesystem-write-atomic
 
@@ -47,12 +47,56 @@ public class atomic-text-writer
 public class file-sink implements output-sink
     writer atomic-text-writer = instance atomic-text-writer;
 
-    function write sink-result; output string, content string
-        return this.writer.write; output, content
+    function write sink-result; output string, rendered ref render-result
+        directory = path-parent; (instance path; output)
+        for diagram in rendered.diagrams
+            target = join-path; directory, (instance path; diagram.path)
+            written = write-diagram-sidecar; target.text, diagram.data
+            if written.failed
+                written.message = 'diagram sidecar write failed: ' + written.message
+                return written
+        return this.writer.write; output, rendered.content
+
+function write-diagram-sidecar sink-result; output string, content ref bytes
+    result = instance sink-result;
+    parent = path-parent; (instance path; output)
+    failure string = rust
+        let parent = std::path::Path::new(&parent.text);
+        let mut failure = String::new();
+        for directory in [parent.parent().expect("diagram directory has an assets parent"), parent] {
+            match std::fs::symlink_metadata(directory) {
+                Ok(metadata) if metadata.file_type().is_symlink() => {
+                    failure = "diagram asset directory is a symlink".to_owned();
+                }
+                Ok(metadata) if !metadata.is_dir() => {
+                    failure = "diagram asset path is not a directory".to_owned();
+                }
+                Ok(_) => {}
+                Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+                    failure = std::fs::create_dir_all(directory).err().map(|error| error.to_string()).unwrap_or_default();
+                }
+                Err(error) => failure = error.to_string(),
+            }
+            if !failure.is_empty() {
+                break;
+            }
+        }
+        failure
+    if failure != ''
+        result.failed = true
+        result.message = failure
+        return result
+    authority = filesystem-capability;
+    written = filesystem-write-atomic; authority, (instance path; output), content
+    result.failed = written.failed
+    result.message = written.message
+    return result
 
 public class memory-sink implements output-sink
     content string = ''
+    diagrams list of diagram-output
 
-    mutable function write sink-result; output string, content string
-        this.content = content
+    mutable function write sink-result; output string, rendered ref render-result
+        this.content = rendered.content
+        this.diagrams = rendered.diagrams
         return instance sink-result;

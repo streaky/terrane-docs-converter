@@ -3,6 +3,7 @@ namespace docs-converter
 from /core/testing import assert, deny, test-failure
 from /core/documents/yaml import parse-yaml, default-yaml-options
 from /core/collections import list
+from /core/errors import throwable
 
 function expect-ir-error none throws test-failure; source string, expected-location string
     parsed = parse-yaml; source, (default-yaml-options;)
@@ -63,4 +64,34 @@ function test-page-break-rejects-prose-and-nonstring-identity none throws test-f
             caught = true
             assert; (error.message.contains; 'break.')
         assert; caught
+    return none
+
+function test-diagram-requires-accessible-alt-and-source none throws test-failure;
+    expect-ir-block-error; 'type: diagram\nstyle: styles/editorial-light.yaml\nsource: diagrams/pipeline.yaml\n', '.alt'
+    expect-ir-block-error; 'type: diagram\nalt: " "\nstyle: styles/editorial-light.yaml\nsource: diagrams/pipeline.yaml\n', '.alt'
+    expect-ir-block-error; 'type: diagram\nalt: A rendering pipeline\nstyle: styles/editorial-light.yaml\nsource: []\n', '.source'
+    expect-ir-block-error; 'type: diagram\nalt: A rendering pipeline\nstyle: styles/editorial-light.yaml\nsource: diagrams/pipeline.yaml\ndata: ignored\n', '.data'
+    return none
+
+function expect-ir-block-error none throws test-failure; source string, expected-location string
+    parsed = parse-yaml; source, (default-yaml-options;)
+    deny; parsed.failed
+    caught bool = false
+    try
+        validate-ir-block; parsed.value
+    catch ir-error as error
+        caught = true
+        assert; (error.message.contains; expected-location)
+    assert; caught
+    return none
+
+function test-diagram-description-ref-allows-contained-parent-reference none throws throwable;
+    resolved = diagram-reference-path; 'diagrams', '../notes/detail.md'
+    assert; resolved == 'notes/detail.md'
+    caught bool = false
+    try
+        diagram-reference-path; 'diagrams', '../../outside.md'
+    catch ir-error
+        caught = true
+    assert; caught
     return none

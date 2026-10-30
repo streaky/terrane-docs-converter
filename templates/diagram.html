@@ -1,0 +1,4 @@
+<figure{% if block.id %} id="{{ block.id }}"{% endif %} class="block diagram">
+<img src="{{ block.asset }}" alt="{{ block.alt }}" style="max-width:100%;height:auto">
+{% if block.has-caption %}<figcaption>{% if block.title %}<strong>{{ block.title }}</strong>{% endif %}{% if block.caption-separator %}<br>{% endif %}{{ block.caption|safe }}</figcaption>{% endif %}
+</figure>

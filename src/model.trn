@@ -102,11 +102,19 @@ public class validation-result
     mutable function reject; message string
         this.valid = false
         this.messages.append; message
+public class diagram-output
+    path string = ''
+    data bytes
+
+    function construct; asset-path string, data bytes
+        this.path = asset-path
+        this.data = data
 
 public class render-result
     failed bool = false
     message string = ''
     content string = ''
+    diagrams list of diagram-output
 
 public class sink-result
     failed bool = false
@@ -122,7 +130,7 @@ public interface document-renderer
     function render render-result; document ref semantic-document
 
 public interface output-sink
-    mutable function write sink-result; output string, content string
+    mutable function write sink-result; output string, rendered ref render-result
 
 public interface pdf-backend
     function write-pdf sink-result; document ref semantic-document, output string

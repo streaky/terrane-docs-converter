@@ -163,6 +163,8 @@ function validate-publication-graph none throws throwable; document ref semantic
                 ids.append; block.id
             if block.kind == 'image'
                 image-data-url; record, (document-text; block.ir, 'asset')
+            else if block.kind == 'diagram'
+                validate-block-diagram; record, block.ir
             annotations = document-field; block.ir, 'annotations'
             index int = 0
             while index < (annotations.length;)

@@ -4,7 +4,12 @@
 {% if block.standalone-anchor %}<a id="{{ block.id|escape }}"></a>
 {% endif %}{% if block.example %}{% include 'example.md' %}{% endif %}{% if block.table %}{% include 'table.html' %}
 {% endif %}{% if block.image %}{% include 'image.html' %}
-{% endif %}{% if block.entity-index %}{% include 'entity-index.html' %}
+{% endif %}{% if block.diagram %}![{{ block.alt }}]({{ block.asset }})
+{% if block.title %}**{{ block.title }}**
+
+{% endif %}{% if block.caption %}{{ block.caption }}
+
+{% endif %}{% endif %}{% if block.entity-index %}{% include 'entity-index.html' %}
 {% endif %}{% if block.rule %}**{{ block.level }}**{% if block.since %} (since {{ block.since }}){% endif %}
 
 {{ block.body }}

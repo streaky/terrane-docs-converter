@@ -33,7 +33,7 @@ The optional record ID limits conversion to one topic or chapter. PDF output int
 
 Imports resolve by publication ID in sibling directories by default. Repeat `--publication id=root` to override source locations; override paths are relative to the working directory. Imported pages remain in the reference registry, not the rendered publication. Cross-publication links use `<publication-id>.html#<anchor>`, so deploy complete HTML publications under those names. A selected-page output links omitted pages to the complete publication.
 
-Conversion failures are written to stderr and exit with status 1; successful conversions leave stdout empty and write the requested file atomically.
+Conversion failures are written to stderr and exit with status 1; successful conversions leave stdout empty and write the requested file atomically. Markdown diagrams are emitted as PNG files in a sibling `docs-converter-assets/diagrams/` directory, linked with relative URLs and named by full SHA-256 content digest. All diagrams render before any sidecar or main-output write; render failures leave existing outputs untouched. Sidecars publish atomically before the Markdown file, so a later write failure may leave already-published sidecars.
 
 ## Development
 
@@ -64,11 +64,11 @@ Ordinary string composition uses Terrane's string `+` syntax. JSON retains the d
 
 ## IR handling and validation
 
-The loader validates the manifest and record/block shapes before projection. Unknown fields and block kinds fail rather than disappearing. Supported formats include Markdown prose, typed tables, rules, grammar, single- and multi-file examples, admonitions, terms, entity indexes, images, exercises, and explicit print page breaks.
+The loader validates the manifest and record/block shapes before projection. Unknown fields and block kinds fail rather than disappearing. Supported formats include Markdown prose, typed tables, rules, grammar, single- and multi-file examples, admonitions, terms, entity indexes, images, diagrams, exercises, and explicit print page breaks.
 
 - Tables preserve authored column order, typed text/Markdown/code/code-list cells, and accessible hidden headers.
 - Examples retain structured or scalar source text, project file order, entry paths, annotation line ranges, and response metadata. `shown` responses are visible, `on-run` responses get an HTML disclosure or a linear Markdown fallback, and `hidden` responses remain only in machine-readable IR. Fences grow to accommodate backticks in source.
-- Exercises are numbered in page order, including nested sections. API surfaces and callable documentation are rendered from their structured fields; entity indexes query the assembled registry.
+- Diagrams use the semantic streaky/diagrams version-1 IR, either inline or in a publication-relative YAML file, with a required style and nonempty plain-text alternative. HTML/PDF embed isolated SVG; Markdown links deterministic PNG sidecars in `docs-converter-assets/diagrams/`.
 - Manual references resolve pages, globally named rules/terms, and page-local sections, blocks, and annotations. Literal references inside code spans and fences are not resolved. HTML and Markdown receive stable page-qualified local anchors.
 - Book navigation owns chapter/appendix numbers, groups, and ordered contents. YAML record titles cannot be overridden by navigation. Planned slots reserve identities and numbering without appearing in output, links, or previous/next navigation. Unlisted planned/removed records are excluded from the current publication.
 - Every book chapter starts on a fresh printed page, including unnumbered introductory and appendix chapters. Screen HTML remains continuous. A `type: page-break` block (optional page-local `id`, no other fields) forces the following content onto the next printed page. HTML uses a hidden screen marker with print-only `break-after: page`; generated Markdown preserves an empty styled HTML marker, and JSON preserves the IR block. Markdown consumers must retain HTML/styles to honor pagination. An explicit boundary adjacent to a chapter start does not add a blank page.
@@ -77,15 +77,32 @@ The loader validates the manifest and record/block shapes before projection. Unk
 
 This is a converter, not the complete reconciliation/verifier service described by the IR design. It does not execute examples, reconcile compiler snapshots, build a search service, select release profiles, or implement generated navigation queries. Unsupported shapes are diagnosed; they are not silently dropped. Current-publication output includes discovered member records but requires every other published page to be reachable from navigation.
 
+## Diagrams
+
+Inside a record's `documentation.blocks` or section `blocks`:
+
+```yaml
+- type: diagram
+  id: source-to-native
+  source: diagrams/source-to-native.yaml
+  style: diagrams/styles/editorial-light.yaml
+  alt: Terrane source is checked, lowered to Rust, and built into a native program.
+  caption: The **source-to-native** path.
+```
+
+`source` may instead be a mapping containing the complete version-one `streaky/diagrams` IR. Diagram and style filenames are relative to the owning publication root. Description references are relative to the diagram file, or to the record directory for inline sources. They may use `..` within the publication, but cannot escape it or follow symlinks. The package renders only securely staged copies of those descriptions. JSON retains the authored mapping or filename, and diagram text is not interpreted as manual Markdown or cross-references.
+
+Install Graphviz `dot` for graph rendering and librsvg `rsvg-convert` for Markdown PNG output, plus the fonts selected by the explicit style pack. The package's supplied editorial-light pack uses DejaVu Sans, DejaVu Serif, and DejaVu Sans Mono. HTML/PDF use SVG image data URLs; Markdown uses ordinary `![alt](docs-converter-assets/diagrams/<sha256>.png)` links. Distribute that assets directory with the Markdown file.
+
 ## Design
 
 The application boundary is deliberately small:
 
 - `documentation-source` loads and projects an IR publication.
 - `document-validator` checks semantic publication invariants.
-- `document-renderer` produces textual output.
+- `document-renderer` produces textual output and any PNG sidecars in memory.
 - `pdf-backend` produces book PDFs.
-- `output-sink` owns textual delivery.
+- `output-sink` owns delivery of the text and its sidecars.
 - `example-highlighter` leaves syntax highlighting replaceable without coupling it to document loading.
 
 Bounded UTF-8 I/O and semantic-to-template context projection live beside the semantic model. The shared template package owns interpolation, iteration, conditionals, and escaping; the converter no longer maintains a slot-replacement engine. Narrow native helpers supply deterministic source discovery and CommonMark AST inspection/rendering. Publication validation, reference resolution, asset policy, and document structure remain Terrane code. The native Chromium boundary owns the browser/tab lifetime, installs the finished HTML DOM, prints it, and atomically persists PDF bytes. This boundary is required because the current native projection exposes `Arc<Tab>` as opaque; it does not perform document conversion.

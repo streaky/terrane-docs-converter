@@ -115,7 +115,8 @@ function validate-prose-fields none throws throwable; document ref semantic-docu
             child = document-field; value, key
             prose = all-text or key == 'markdown' or key == 'summary' or key == 'caption' or key == 'definition' or key == 'prompt' or key == 'callables' or key == 'notes' or key == 'errors'
             exercise-code = (document-text; value, 'type') == 'exercise' and (key == 'markdown' or key == 'prompt')
-            validate-prose-fields; document, record, child, prose, exercise-code
+            if (document-text; value, 'type') != 'diagram' or key != 'source'
+                validate-prose-fields; document, record, child, prose, exercise-code
     else if value.kind == 'list'
         for index in (range; 0, (value.length;))
             child = (value.item; index).value

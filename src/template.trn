@@ -71,8 +71,29 @@ function navigation-context list of template-value throws ir-error; document ref
     return entries
 
 
-function publication-context map of string, template-value throws throwable; document ref semantic-document, highlighter ref example-highlighter, html bool
+class publication-template-context
+    fields map of string, template-value
+    diagrams list of diagram-output
+
+    function construct; fields map of string, template-value, diagrams list of diagram-output
+        this.fields = fields
+        this.diagrams = diagrams
+
+function merge-diagram-outputs list of diagram-output; outputs list of diagram-output, additions list of diagram-output
+    for addition in additions
+        exists bool = false
+        existing-outputs = ref outputs
+        for output in existing-outputs
+            if output.path == addition.path
+                exists = true
+                break
+        if not exists
+            outputs.append; addition
+    return outputs
+
+function publication-context publication-template-context throws throwable; document ref semantic-document, highlighter ref example-highlighter, html bool
     context map of string, template-value = map;
+    diagrams list of diagram-output = list;
     context.set; 'title', (text-value; document.title)
     context.set; 'landing', (text-value; ('#' + document.landing))
     context.set; 'navigation', (list-value; (navigation-context; document, (document-field; document.ir, 'navigation')))
@@ -145,7 +166,9 @@ function publication-context map of string, template-value throws throwable; doc
             related.append; (object-value; relation)
         fields.set; 'related', (list-value; related)
         fields.set; 'surface', (surface-context; document, record, html)
-        fields.set; 'blocks', (template-blocks; document, record, record.blocks, highlighter, html)
+        block-context = template-blocks; document, record, record.blocks, highlighter, html
+        fields.set; 'blocks', block-context.blocks
+        diagrams = merge-diagram-outputs; diagrams, block-context.diagrams
         sections list of template-value = list;
         previous-depth int = 0
         for section in record.sections
@@ -161,14 +184,16 @@ function publication-context map of string, template-value throws throwable; doc
                 level = 6
             section-fields.set; 'level', (text-value; (level.to-string;))
             section-fields.set; 'heading', (text-value; (heading-marker; section.depth + 2))
-            section-fields.set; 'blocks', (template-blocks; document, record, section.blocks, highlighter, html)
+            section-context = template-blocks; document, record, section.blocks, highlighter, html
+            section-fields.set; 'blocks', section-context.blocks
+            diagrams = merge-diagram-outputs; diagrams, section-context.diagrams
             sections.append; (object-value; section-fields)
             previous-depth = section.depth
         fields.set; 'sections', (list-value; sections)
         fields.set; 'section-closes', (close-context; previous-depth)
         records.append; (object-value; fields)
     context.set; 'records', (list-value; records)
-    return context
+    return instance publication-template-context; context, diagrams
 
 function document-string-items list of string; value document-value
     items list of string = list;
@@ -184,7 +209,8 @@ function render-publication render-result; engine ref template-engine, name stri
     result = instance render-result;
     try
         context = publication-context; document, highlighter, html
-        result.content = engine.fetch-context; name, context, 0
+        result.content = engine.fetch-context; name, context.fields, 0
+        result.diagrams = context.diagrams
     catch throwable as failure
         result.failed = true
         result.message = failure.message

@@ -2,7 +2,6 @@ namespace docs-converter
 
 from /core/process import arguments, exit, make-exit-status
 from /core/streams import stderr
-
 public class converter
     source documentation-source
     validator document-validator
@@ -34,7 +33,7 @@ public class converter
             result.failed = true
             result.message = 'render failed: ' + rendered.message
             return result
-        written = this.sink.write; output, rendered.content
+        written = this.sink.write; output, rendered
         if written.failed
             written.message = 'write failed: ' + written.message
         return written

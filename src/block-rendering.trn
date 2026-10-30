@@ -2,8 +2,43 @@ namespace docs-converter
 
 from /core/collections import list, map, range
 from /core/documents import document-value
+from /core/codecs import encode-base64
 from /core/errors import throwable
 from /streaky/template import template-value, text-value, bool-value, list-value, object-value
+
+class block-template-context
+    blocks template-value
+    diagrams list of diagram-output
+
+    function construct; blocks template-value, diagrams list of diagram-output
+        this.blocks = blocks
+        this.diagrams = diagrams
+
+function diagram-png-sha256 string; png ref bytes
+    return rust
+        use sha2::{Digest, Sha256};
+        use std::fmt::Write as _;
+        let digest = Sha256::digest(png.as_slice());
+        let mut output = String::with_capacity(64);
+        for byte in digest {
+            write!(output, "{byte:02x}").expect("writing to String cannot fail");
+        }
+        output
+
+function markdown-inline-text string; source ref string
+    return rust
+        let mut output = String::new();
+        for character in source.chars() {
+            if character.is_ascii_punctuation() {
+                output.push('\\');
+            }
+            if character == '\n' || character == '\r' {
+                output.push(' ');
+            } else {
+                output.push(character);
+            }
+        }
+        output
 
 function code-fence string; source ref string
     maximum int = 2
@@ -107,11 +142,12 @@ function table-context template-value throws throwable; document ref semantic-do
     fields.set; 'rows', (list-value; projected)
     return object-value; fields
 
-function template-blocks template-value throws throwable; document ref semantic-document, record ref semantic-record, blocks ref (list of semantic-block), highlighter ref example-highlighter, html bool
+function template-blocks block-template-context throws throwable; document ref semantic-document, record ref semantic-record, blocks ref (list of semantic-block), highlighter ref example-highlighter, html bool
     items list of template-value = list;
+    diagrams list of diagram-output = list;
     for block in blocks
         fields map of string, template-value = map;
-        for variant in (list; 'example', 'table', 'rule', 'grammar', 'term', 'admonition', 'entity-index', 'image', 'exercise', 'page-break')
+        for variant in (list; 'example', 'table', 'rule', 'grammar', 'term', 'admonition', 'entity-index', 'image', 'exercise', 'page-break', 'diagram')
             fields.set; variant, (bool-value; block.kind == variant)
         fields.set; 'prose', (bool-value; block.kind == 'markdown' or block.kind == 'note')
         fields.set; 'id', (text-value; (block-anchor; record, block))
@@ -191,6 +227,35 @@ function template-blocks template-value throws throwable; document ref semantic-
             fields.set; 'asset', (text-value; (image-data-url; record, (document-text; block.ir, 'asset')))
             fields.set; 'alt', (text-value; (document-text; block.ir, 'alt'))
             fields.set; 'caption', (text-value; (render-prose; document, record, (document-text; block.ir, 'caption'), true))
+        else if block.kind == 'diagram'
+            alt-text = document-text; block.ir, 'alt'
+            if not html
+                alt-text = markdown-inline-text; alt-text
+            fields.set; 'alt', (text-value; alt-text)
+            title-text = block.title
+            if not html
+                title-text = markdown-inline-text; title-text
+            fields.set; 'title', (text-value; title-text)
+            fields.set; 'caption', (text-value; rendered-body)
+            fields.set; 'has-caption', (bool-value; block.title != '' or block.body != '')
+            fields.set; 'caption-separator', (bool-value; block.title != '' and block.body != '')
+            if html
+                svg = render-block-diagram-svg; record, block.ir
+                data-url = 'data:image/svg+xml;base64,' + (encode-base64; (svg.encode; utf8), false, true)
+                fields.set; 'asset', (text-value; data-url)
+            else
+                png = render-block-diagram-png; record, block.ir
+                digest = diagram-png-sha256; png
+                asset-path = 'docs-converter-assets/diagrams/' + digest + '.png'
+                fields.set; 'asset', (text-value; asset-path)
+                exists bool = false
+                existing-diagrams = ref diagrams
+                for existing in existing-diagrams
+                    if existing.path == asset-path
+                        exists = true
+                        break
+                if not exists
+                    diagrams.append; (instance diagram-output; asset-path, png)
         else if block.kind == 'exercise'
             fields.set; 'number', (text-value; ((exercise-number; record, block).to-string;))
         else if block.kind == 'entity-index'
@@ -200,4 +265,4 @@ function template-blocks template-value throws throwable; document ref semantic-
             fields.set; 'index-compact', (bool-value; layout == 'compact')
             fields.set; 'results', (list-value; (entity-index-results; document, block.ir))
         items.append; (object-value; fields)
-    return list-value; items
+    return instance block-template-context; (list-value; items), diagrams

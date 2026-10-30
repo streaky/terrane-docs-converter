@@ -1,0 +1,94 @@
+namespace docs-converter
+
+from /core/collections import list, range
+from /core/documents import document-value
+from /core/errors import throwable
+from /core/filesystem import filesystem-capability, filesystem-write-atomic
+from /core/filesystem/paths import path-parent, join-path, normalise-path, path
+from /deps/tempfile import tempdir, TempDir as temporary-directory
+from /streaky/diagrams import parse-style, validate-diagram, render-svg, render-png
+
+function temporary-directory-path string; directory ref temporary-directory
+    return rust
+        directory.path().to_string_lossy().into_owned()
+
+function diagram-source document-value throws throwable; record ref semantic-record, block ref document-value
+    source = document-field; block, 'source'
+    if source.kind == 'string'
+        return publication-yaml; record.source-root, (relative-source; source.scalar)
+    if source.kind == 'map'
+        return source
+    throw ir-error; (record.id + ': diagram source must be a publication-relative YAML filename or IR mapping')
+
+function diagram-style document-value throws throwable; record ref semantic-record, block ref document-value
+    source = publication-text; record.source-root, (relative-source; (document-text; block, 'style'))
+    validate-yaml-source; source
+    return parse-style; source
+
+function diagram-source-directory string; record ref semantic-record, block ref document-value
+    source = document-field; block, 'source'
+    filename = record.source-path
+    if source.kind == 'string'
+        filename = source.scalar
+    return (path-parent; (instance path; filename)).text
+
+function diagram-reference-path string throws ir-error; directory string, reference string
+    if (reference.contains.start; '/') or (reference.contains; '\\') or (reference.contains; ':')
+        throw ir-error; ('unsafe diagram description_ref: ' + reference)
+    target = normalise-path; (join-path; (instance path; directory), (instance path; reference))
+    return relative-source; target.text
+
+function prepare-diagram-directory string throws throwable; record ref semantic-record, block ref document-value, value ref document-value, staging string
+    base = diagram-source-directory; record, block
+    directory = (join-path; (instance path; staging), (instance path; base)).text
+    # Package validation/rendering reads description_ref itself. Give it only private
+    # copies loaded through publication handles, never access to the publication tree.
+    failure string = rust
+        std::fs::create_dir_all(&directory).err().map(|error| error.to_string()).unwrap_or_default()
+    if failure != ''
+        throw ir-error; ('cannot stage diagram inputs: ' + failure)
+    for collection in (list; 'groups', 'nodes', 'edges', 'annotations', 'bands', 'notes', 'legend')
+        records = document-field; value, collection
+        for index in (range; 0, (records.length;))
+            item = (records.item; index).value
+            reference = document-field; item, 'description_ref'
+            if reference.kind != 'none'
+                if reference.kind != 'string'
+                    throw ir-error; (record.id + ': diagram description_ref must be a string')
+                if reference.scalar != ''
+                    relative = diagram-reference-path; base, reference.scalar
+                    content = publication-bytes; record.source-root, relative, 4194304
+                    target = (join-path; (instance path; staging), (instance path; relative)).text
+                    reference-failure string = rust
+                        std::fs::create_dir_all(std::path::Path::new(&target).parent().unwrap()).err().map(|error| error.to_string()).unwrap_or_default()
+                    if reference-failure != ''
+                        throw ir-error; ('cannot stage diagram description: ' + reference-failure)
+                    saved = filesystem-write-atomic; (filesystem-capability;), (instance path; target), content
+                    if saved.failed
+                        throw ir-error; ('cannot stage diagram description: ' + saved.message)
+    return directory
+
+public function validate-block-diagram none throws throwable; record ref semantic-record, block ref document-value
+    value = diagram-source; record, block
+    diagram-style; record, block
+    staging = tempdir;
+    staging-path = temporary-directory-path; staging
+    directory = prepare-diagram-directory; record, block, value, staging-path
+    validate-diagram; value, directory
+    return none
+
+public function render-block-diagram-svg string throws throwable; record ref semantic-record, block ref document-value
+    value = diagram-source; record, block
+    style = diagram-style; record, block
+    staging = tempdir;
+    staging-path = temporary-directory-path; staging
+    directory = prepare-diagram-directory; record, block, value, staging-path
+    return render-svg; value, style, directory
+
+public function render-block-diagram-png bytes throws throwable; record ref semantic-record, block ref document-value
+    value = diagram-source; record, block
+    style = diagram-style; record, block
+    staging = tempdir;
+    staging-path = temporary-directory-path; staging
+    directory = prepare-diagram-directory; record, block, value, staging-path
+    return render-png; value, style, directory

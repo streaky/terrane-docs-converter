@@ -73,6 +73,10 @@ function validate-example-source none throws ir-error; value ref document-value,
     require-field; value, 'text', 'string', location
     return none
 
+function diagram-alt-empty bool; alt ref string
+    return rust
+        alt.trim().is_empty()
+
 function validate-ir-block none throws ir-error; value ref document-value, location string = 'block'
     require-kind; value, 'map', location
     type-value = require-field; value, 'type', 'string', location
@@ -310,6 +314,27 @@ function validate-ir-block none throws ir-error; value ref document-value, locat
             throw ir-error; (location + '.alt: a meaningful image requires alternative text')
         if decorative and alt != ''
             throw ir-error; (location + '.alt: a decorative image must have an empty alternative')
+    else if kind == 'diagram'
+        for key in (list; 'id', 'title', 'caption', 'alt', 'style', 'source')
+            allowed.append; key
+        optional-kind; value, 'id', 'string', location
+        optional-kind; value, 'title', 'string', location
+        optional-kind; value, 'caption', 'string', location
+        diagram-alt-value = require-field; value, 'alt', 'string', location
+        if diagram-alt-empty; diagram-alt-value.scalar
+            throw ir-error; (location + '.alt: required nonempty plain-text alternative')
+        diagram-style-value = require-field; value, 'style', 'string', location
+        if diagram-style-value.scalar == ''
+            throw ir-error; (location + '.style: required publication-relative style path')
+        diagram-source-result = value.field; 'source'
+        if diagram-source-result.failed
+            throw ir-error; (location + '.source: required diagram YAML filename or complete IR mapping')
+        if diagram-source-result.value.kind != 'string' and diagram-source-result.value.kind != 'map'
+            throw ir-error; (location + '.source: expected a diagram YAML filename or complete IR mapping')
+        if diagram-source-result.value.kind == 'string' and diagram-source-result.value.scalar == ''
+            throw ir-error; (location + '.source: diagram YAML filename must not be empty')
+        if diagram-source-result.value.kind == 'map' and (diagram-source-result.value.length;) == 0
+            throw ir-error; (location + '.source: inline diagram IR must not be empty')
     else if kind == 'exercise'
         for key in (list; 'id', 'title', 'markdown', 'prompt')
             allowed.append; key
