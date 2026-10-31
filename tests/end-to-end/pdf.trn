@@ -2,20 +2,18 @@ namespace docs-converter
 
 from /core/testing import application-artifact, test-arguments, skip, fail as test-fail, assert-equal-string
 from /core/errors import throwable
+from /streaky/chromium import find-executable
 
 function test-pdf-preserves-content-and-pagination none throws throwable;
     supplied = test-arguments;
     configured string = ''
     if supplied.length > 0 and supplied[0].is-text
         configured = supplied[0].text
-    chrome string = rust
-        if configured.is_empty() {
-            headless_chrome::browser::default_executable()
-                .map(|path| path.to_string_lossy().into_owned())
-                .unwrap_or_default()
-        } else {
-            configured
-        }
+    chrome = configured
+    if chrome == ''
+        detected = find-executable;
+        if detected != none
+            chrome = detected
     if chrome == ''
         skip; 'PDF regression requires Chromium/Chrome; pass --argument <executable>'
     extractor bool = rust

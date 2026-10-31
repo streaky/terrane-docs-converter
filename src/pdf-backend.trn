@@ -1,5 +1,9 @@
 namespace docs-converter
 
+from /streaky/chromium import render-pdf, browser-options, pdf-options, chromium-error
+from /core/filesystem import filesystem-capability, filesystem-write-atomic
+from /core/filesystem/paths import path
+
 public class chromium-pdf-backend implements pdf-backend
     html document-renderer
 
@@ -17,9 +21,17 @@ public class chromium-pdf-backend implements pdf-backend
             result.failed = true
             result.message = rendered.message
             return result
-        content = rendered.content
-        message string = rust
-            crate::chromium_pdf::write_pdf(content, &output)
-        result.failed = message != ''
-        result.message = message
+        browser = instance browser-options;
+        printing = instance pdf-options;
+        printing.print-background = true
+        printing.prefer-css-page-size = true
+        printing.expand-disclosures = true
+        try
+            data = render-pdf; rendered.content, browser, printing
+            written = filesystem-write-atomic; (filesystem-capability;), (instance path; output), move data
+            result.failed = written.failed
+            result.message = written.message
+        catch chromium-error as failure
+            result.failed = true
+            result.message = failure.message
         return result
