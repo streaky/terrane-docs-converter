@@ -4,8 +4,11 @@ from /core/collections import list, range
 from /core/documents import document-value, make-document-none
 from /core/documents/yaml import parse-yaml, make-yaml-options
 from /core/errors import throwable
-from /core/filesystem/paths import path, join-path as path-join, path-parent
-from /core/filesystem import filesystem-capability, filesystem-canonical, filesystem-open-beneath, open-file-beneath, file-read
+from /core/filesystem/paths import
+    path, join-path as path-join, path-parent
+from /core/filesystem import
+    filesystem-capability, filesystem-canonical, filesystem-open-beneath,
+    open-file-beneath, file-read
 from /core/codecs import bytes-from-octets
 
 class navigation-entry
@@ -119,7 +122,8 @@ function project-sections list of semantic-section throws throwable; sections do
     projected list of semantic-section = list;
     for index in (range; 0, (sections.length;))
         section = (sections.item; index).value
-        semantic = instance semantic-section; (document-text; section, 'id'), (document-text; section, 'title'), depth
+        semantic = instance semantic-section;
+            (document-text; section, 'id'), (document-text; section, 'title'), depth
         semantic.ir = section
         semantic.ir-json = section.encoded
         blocks = document-field; section, 'blocks'
@@ -133,7 +137,9 @@ function project-sections list of semantic-section throws throwable; sections do
 
 function project-record semantic-record throws throwable; record ref document-value, number string
     documentation = document-field; record, 'documentation'
-    projected = instance semantic-record; (document-text; record, 'id'), (document-text; record, 'kind'), (document-text; documentation, 'title'), (document-text; documentation, 'summary'), number
+    projected = instance semantic-record;
+        (document-text; record, 'id'), (document-text; record, 'kind'),
+        (document-text; documentation, 'title'), (document-text; documentation, 'summary'), number
     projected.ir = record.to-document;
     projected.ir-json = record.encoded
     blocks = document-field; documentation, 'blocks'
@@ -201,7 +207,10 @@ function load-publication semantic-document throws throwable; root string, ances
     if contains-id; ancestry, id
         throw ir-error; ('publication import cycle at ' + id)
     ancestry.append; id
-    document = instance semantic-document; (document-text; manual, 'title'), id, (document-text; publication, 'kind', 'reference'), (document-text; manual, 'landing')
+    document = instance semantic-document;
+        (document-text; manual, 'title'), id,
+        (document-text; publication, 'kind', 'reference'),
+        (document-text; manual, 'landing')
     document.ir = manual
     document.source-root = actual-root
     source-paths list of string = list;

@@ -37,7 +37,8 @@ Conversion failures are written to stderr and exit with status 1; successful con
 
 ## Development
 
-Use a current Terrane compiler, then run:
+Use a current Terrane compiler with grouped imports, call layout, and structured
+assignment blocks, then run:
 
 ```text
 terrane test .

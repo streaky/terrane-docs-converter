@@ -23,9 +23,11 @@ public class chromium-pdf-backend implements pdf-backend
             return result
         browser = instance browser-options;
         printing = instance pdf-options;
-        printing.print-background = true
-        printing.prefer-css-page-size = true
-        printing.expand-disclosures = true
+        printing = {
+            print-background = true
+            prefer-css-page-size = true
+            expand-disclosures = true
+        }
         try
             data = render-pdf; rendered.content, browser, printing
             written = filesystem-write-atomic; (filesystem-capability;), (instance path; output), move data

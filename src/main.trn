@@ -17,21 +17,24 @@ public class converter
     mutable function convert sink-result; input string, output string, selected-record string|none = none
         loaded = this.source.load; input, selected-record
         if loaded.failed
-            result = instance sink-result;
-            result.failed = true
-            result.message = 'load failed: ' + loaded.message
+            result = instance sink-result; {
+                failed = true
+                message = 'load failed: ' + loaded.message
+            }
             return result
         validation = this.validator.validate; loaded.document
         if not validation.valid
-            result = instance sink-result;
-            result.failed = true
-            result.message = 'validation failed: ' + validation.messages[0]
+            result = instance sink-result; {
+                failed = true
+                message = 'validation failed: ' + validation.messages[0]
+            }
             return result
         rendered = this.renderer.render; loaded.document
         if rendered.failed
-            result = instance sink-result;
-            result.failed = true
-            result.message = 'render failed: ' + rendered.message
+            result = instance sink-result; {
+                failed = true
+                message = 'render failed: ' + rendered.message
+            }
             return result
         written = this.sink.write; output, rendered
         if written.failed
@@ -51,15 +54,17 @@ public class pdf-converter
     function convert sink-result; input string, output string, selected-record string|none = none
         loaded = this.source.load; input, selected-record
         if loaded.failed
-            result = instance sink-result;
-            result.failed = true
-            result.message = 'load failed: ' + loaded.message
+            result = instance sink-result; {
+                failed = true
+                message = 'load failed: ' + loaded.message
+            }
             return result
         validation = this.validator.validate; loaded.document
         if not validation.valid
-            result = instance sink-result;
-            result.failed = true
-            result.message = 'validation failed: ' + validation.messages[0]
+            result = instance sink-result; {
+                failed = true
+                message = 'validation failed: ' + validation.messages[0]
+            }
             return result
         written = this.backend.write-pdf; loaded.document, output
         if written.failed
