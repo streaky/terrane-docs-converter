@@ -3,6 +3,8 @@ Converter for the Terrane documentation IR to readable formats, built on SOLID p
 
 The converter loads the format-1 YAML IR described by `manual/spec.md`, projects it into a small semantic model, validates that model, and sends it through interchangeable renderers and sinks.
 
+`kind: security-contract` records keep machine-readable facts in a typed `security` mapping: audiences, invariant, threats, assumptions, limitations, developer guidance, review considerations, and implementation/evidence files. The converter derives stable `security-*` sections, warning notices, and an accessible file table, while retaining the original mapping in JSON. Authored explanatory blocks and sections follow the generated security content. Prose uses the normal Markdown safety and reference policy; file paths/details are literal metadata, not publication assets or Markdown. A security-sensitive label is not an audit or certification. This supports externally owned records such as Terrane's `docs/security/` without automatically importing them into a publication.
+
 ## Outputs
 
 - `markdown`: one Markdown publication

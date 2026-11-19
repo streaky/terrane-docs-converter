@@ -21,7 +21,10 @@
 
 {% endif %}{% if record.summary %}{{ record.summary }}
 
-{% endif %}{% if record.surface.visible %}{% include 'surface.md' %}{% endif %}{% for block in record.blocks %}{% include 'block.md' %}{% endfor %}{% for section in record.sections %}<a id="{{ section.id|escape }}"></a>
+{% endif %}{% if record.surface.visible %}{% include 'surface.md' %}{% endif %}{% for section in record.security-sections %}<a id="{{ section.id|escape }}"></a>
+{{ section.heading }} {{ section.title }}
+
+{% for block in section.blocks %}{% include 'block.md' %}{% endfor %}{% endfor %}{% for block in record.blocks %}{% include 'block.md' %}{% endfor %}{% for section in record.sections %}<a id="{{ section.id|escape }}"></a>
 {{ section.heading }} {{ section.title }}
 
 {% for block in section.blocks %}{% include 'block.md' %}{% endfor %}{% endfor %}{% if record.related %}### See also

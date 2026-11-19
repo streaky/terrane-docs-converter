@@ -170,6 +170,10 @@ function publication-context publication-template-context throws throwable; docu
         fields.set; 'blocks', block-context.blocks
         diagrams = merge-diagram-outputs; diagrams, block-context.diagrams
         sections list of template-value = list;
+        security-sections list of template-value = list;
+        security-ids list of string = list;
+        if record.kind == 'security-contract'
+            security-ids = security-section-ids;
         previous-depth int = 0
         for section in record.sections
             section-fields map of string, template-value = map;
@@ -187,9 +191,13 @@ function publication-context publication-template-context throws throwable; docu
             section-context = template-blocks; document, record, section.blocks, highlighter, html
             section-fields.set; 'blocks', section-context.blocks
             diagrams = merge-diagram-outputs; diagrams, section-context.diagrams
-            sections.append; (object-value; section-fields)
-            previous-depth = section.depth
+            if record.kind == 'security-contract' and (contains-id; security-ids, section.id)
+                security-sections.append; (object-value; section-fields)
+            else
+                sections.append; (object-value; section-fields)
+                previous-depth = section.depth
         fields.set; 'sections', (list-value; sections)
+        fields.set; 'security-sections', (list-value; security-sections)
         fields.set; 'section-closes', (close-context; previous-depth)
         records.append; (object-value; fields)
     context.set; 'records', (list-value; records)

@@ -1,0 +1,103 @@
+namespace docs-converter
+
+from /core/collections import list, range
+from /core/documents import document-value, document-map-entries, make-document-map, make-document-list, make-document-string, make-document-bool
+from /core/errors import throwable
+
+function security-section-ids list of string;
+    return list; 'security-overview', 'security-invariant', 'security-threats', 'security-assumptions', 'security-limitations', 'security-guidance', 'security-review', 'security-files'
+
+function security-list-prose string; values ref document-value
+    body = instance prose-buffer;
+    for index in (range; 0, (values.length;))
+        if index > 0
+            body.append; "\n\n"
+        body.append; (values.item; index).value.scalar
+    return body.text;
+
+function security-admonition semantic-block throws ir-error; title string, body string
+    entries = instance document-map-entries;
+    entries.append; 'type', (make-document-string; 'admonition')
+    entries.append; 'kind', (make-document-string; 'warning')
+    entries.append; 'title', (make-document-string; title)
+    entries.append; 'markdown', (make-document-string; body)
+    block-ir = (make-document-map; entries).value
+    return project-block; block-ir
+
+function security-file-table semantic-block throws ir-error; security ref document-value
+    columns list of document-value = list;
+    for name in (list; 'path', 'role', 'detail')
+        column = instance document-map-entries;
+        column.append; 'id', (make-document-string; name)
+        title = 'Security relevance'
+        cell = 'text'
+        if name == 'path'
+            title = 'Path'
+            cell = 'code'
+        else if name == 'role'
+            title = 'Role'
+            cell = 'code'
+        column.append; 'title', (make-document-string; title)
+        column.append; 'cell', (make-document-string; cell)
+        columns.append; (make-document-map; column).value
+    entries = instance document-map-entries;
+    entries.append; 'type', (make-document-string; 'table')
+    entries.append; 'title', (make-document-string; 'Security contract files')
+    entries.append; 'show-header', (make-document-bool; true)
+    entries.append; 'columns', (make-document-list; columns).value
+    entries.append; 'rows', (document-field; security, 'files')
+    block-ir = (make-document-map; entries).value
+    return project-block; block-ir
+
+function project-security-sections list of semantic-section throws ir-error; security ref document-value
+    sections list of semantic-section = list;
+    overview = instance semantic-section; 'security-overview', 'Security overview', 1
+    audiences = document-field; security, 'audiences'
+    labels = instance prose-buffer;
+    for index in (range; 0, (audiences.length;))
+        if index > 0
+            labels.append; ', '
+        if (audiences.item; index).value.scalar == 'core'
+            labels.append; 'Core'
+        else
+            labels.append; 'Application'
+    overview.blocks.append; (security-admonition; 'Security scope', ('Security audiences: ' + (labels.text;) + '. Security-sensitive does not mean audited or certified.'))
+    sections.append; overview
+    invariant = instance semantic-section; 'security-invariant', 'Invariant', 1
+    invariant.blocks.append; (instance semantic-block; 'markdown', '', '', '', (document-text; security, 'invariant'), '', '')
+    sections.append; invariant
+    names list of string = list; 'threats', 'assumptions', 'limitations'
+    titles list of string = list; 'Threats', 'Assumptions', 'Limitations'
+    for index in (range; 0, names.length)
+        section = instance semantic-section; ('security-' + names[index]), titles[index], 1
+        values = document-field; security, names[index]
+        body = security-list-prose; values
+        if names[index] == 'limitations'
+            section.blocks.append; (security-admonition; 'Limitations', body)
+        else
+            section.blocks.append; (instance semantic-block; 'markdown', '', '', '', body, '', '')
+        sections.append; section
+    guidance = instance semantic-section; 'security-guidance', 'Guidance', 1
+    guidance.blocks.append; (instance semantic-block; 'markdown', '', '', '', (document-text; security, 'guidance'), '', '')
+    sections.append; guidance
+    review = instance semantic-section; 'security-review', 'Review considerations', 1
+    review-fields = document-field; security, 'review'
+    considerations = document-field; review-fields, 'considerations'
+    review.blocks.append; (instance semantic-block; 'markdown', '', '', '', (security-list-prose; considerations), '', '')
+    sections.append; review
+    files = instance semantic-section; 'security-files', 'Code and evidence references', 1
+    files.blocks.append; (security-file-table; security)
+    sections.append; files
+    return sections
+
+function validate-security-prose throws throwable; document ref semantic-document, record ref semantic-record, security ref document-value
+    for name in (list; 'invariant', 'guidance')
+        linked-prose; document, record, (document-text; security, name), true
+    for name in (list; 'threats', 'assumptions', 'limitations')
+        values = document-field; security, name
+        for index in (range; 0, (values.length;))
+            linked-prose; document, record, (values.item; index).value.scalar, true
+    review = document-field; security, 'review'
+    considerations = document-field; review, 'considerations'
+    for index in (range; 0, (considerations.length;))
+        linked-prose; document, record, (considerations.item; index).value.scalar, true

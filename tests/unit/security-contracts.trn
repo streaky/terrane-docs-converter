@@ -1,0 +1,131 @@
+namespace docs-converter
+
+from /core/testing import assert, deny, assert-equal-int, assert-equal-string
+from /core/collections import list
+from /core/documents/yaml import parse-yaml, default-yaml-options
+from /core/documents/json import parse-json, default-json-options
+from /core/errors import throwable
+
+function security-record-source string;
+    return >>
+        format: 1
+        id: security.demo
+        kind: security-contract
+        surface: null
+        documentation:
+          title: Demo
+          summary: A security contract.
+          tags: [security]
+          blocks:
+            - {type: markdown, markdown: After security notes.}
+          sections:
+            - id: extra
+              title: Additional details
+              sections:
+                - id: nested
+                  title: Nested details
+                  blocks: []
+        security:
+          audiences: [core, application]
+          invariant: 'Invariant links to [[security.demo#security-limitations]].'
+          threats: ['Threat **markup** is retained.']
+          assumptions: [Assumption text.]
+          limitations: [Evidence is incomplete.]
+          guidance: 'Guidance text.'
+          review:
+            considerations: [Review this boundary.]
+          files:
+            - {path: src/security.rs, role: enforcement, detail: 'Literal [[unresolved]] and <b>text</b>.'}
+            - {path: tests/security.trn, role: evidence, detail: Behavioral evidence.}
+
+function security-document semantic-document throws throwable; source string
+    parsed = parse-yaml; source, (default-yaml-options;)
+    deny; parsed.failed
+    validate-ir-record; parsed.value
+    record = project-record; parsed.value, ''
+    record.source-root = 'publication'
+    document = instance semantic-document; 'Security', 'reference', 'reference', 'security.demo'
+    document.records.append; record
+    document.registry.append; record
+    validate-publication-graph; document
+    return document
+
+function test-security-contract-renders-audiences-links-limitations-and-file-table throws throwable;
+    document = security-document; (security-record-source;)
+    html = (instance html-renderer; (instance plain-example-highlighter;)).render; document
+    deny; html.failed
+    assert; (html.content.contains; 'Security audiences: Core, Application')
+    assert; (html.content.contains; 'does not mean audited or certified')
+    assert; (html.content.contains; '<a href="#security.demo:security-limitations">Limitations</a>')
+    assert; (html.content.contains; 'id="security.demo:security-files"')
+    assert; (html.content.contains; '<th scope="col">Security relevance</th>')
+    assert; (html.content.contains; '<strong>markup</strong>')
+    assert; (html.content.contains; 'Literal [[unresolved]] and &lt;b&gt;text&lt;/b&gt;.')
+    deny; (html.content.contains; '<b>text</b>')
+    before-after = html.content.split; 'After security notes.'
+    assert-equal-int; before-after.length, 2
+    assert; (before-after[0].contains; 'security.demo:security-files')
+    assert; (before-after[1].contains; 'Additional details')
+
+function test-security-json-preserves-authored-typed-fields throws throwable;
+    document = security-document; (security-record-source;)
+    rendered = (instance json-renderer;).render; document
+    deny; rendered.failed
+    parsed = parse-json; rendered.content, (default-json-options;)
+    deny; parsed.failed
+    records = document-field; parsed.value, 'records'
+    record = (records.item; 0).value
+    authored = document-field; record, 'ir'
+    original = document-field; authored, 'security'
+    audiences = document-field; original, 'audiences'
+    assert-equal-string; (audiences.item; 0).value.scalar, 'core'
+    assert-equal-string; (audiences.item; 1).value.scalar, 'application'
+    assert-equal-string; (document-text; original, 'invariant'), 'Invariant links to [[security.demo#security-limitations]].'
+    files = document-field; original, 'files'
+    evidence = (files.item; 1).value
+    assert-equal-string; (document-text; evidence, 'role'), 'evidence'
+
+function test-security-schema-rejects-wrong-kind-and-surface throws throwable;
+    expect-ir-error; "format: 1\nid: security.demo\nkind: security-contract\nsurface: null\ndocumentation: {{title: Demo}}\n", 'record.security'
+    expect-ir-error; "format: 1\nid: topic.demo\nkind: topic\nsecurity: null\ndocumentation: {{title: Demo}}\n", 'only allowed'
+    source = security-record-source;
+    expect-ir-error; (source.replace; 'kind: security-contract', 'kind: topic'), 'only allowed'
+    expect-ir-error; (source.replace; 'surface: null', 'surface: {}'), 'record.surface'
+
+function test-security-schema-rejects-incomplete-or-ambiguous-facts throws throwable;
+    source = security-record-source;
+    cases list of string = list;
+    cases.append; (source.replace; 'audiences: [core, application]', 'audiences: [both]')
+    cases.append; (source.replace; 'audiences: [core, application]', 'audiences: [core, core]')
+    cases.append; (source.replace; 'audiences: [core, application]', 'audiences: []')
+    cases.append; (source.replace; 'limitations: [Evidence is incomplete.]', 'limitations: []')
+    cases.append; (source.replace; 'assumptions: [Assumption text.]', 'assumptions: [42]')
+    cases.append; (source.replace; 'considerations: [Review this boundary.]', 'considerations: []')
+    cases.append; (source.replace; 'guidance: ', 'unknown: ')
+    cases.append; (source.replace; 'role: evidence', 'role: dependency')
+    cases.append; (source.replace; 'role: enforcement', 'role: unknown')
+    cases.append; (source.replace; 'src/security.rs', 'src/no-extension')
+    cases.append; (source.replace; 'src/security.rs', '../outside.rs')
+    cases.append; (source.replace; 'src/security.rs', '/absolute.rs')
+    cases.append; (source.replace; 'tests/security.trn', 'src/security.rs')
+    for candidate in cases
+        expect-ir-error; candidate, 'record.security'
+
+function test-security-generated-anchors-cannot-be-shadowed-by-nested-authored-content throws throwable;
+    source = security-record-source;
+    expect-ir-error; (source.replace; 'id: nested', 'id: security-invariant'), 'collides'
+    expect-ir-error; (source.replace; 'blocks: []', 'blocks: [{type: page-break, id: security-files}]'), 'collides'
+
+function test-security-prose-cannot-introduce-html-or-unsafe-links throws throwable;
+    source = security-record-source;
+    cases list of string = list;
+    cases.append; (source.replace; 'Guidance text.', '[click](javascript:alert)')
+    cases.append; (source.replace; 'Threat **markup** is retained.', '<script>alert(1)</script>')
+    cases.append; (source.replace; 'Guidance text.', '```code')
+    for candidate in cases
+        rejected bool = false
+        try
+            security-document; candidate
+        catch ir-error
+            rejected = true
+        assert; rejected

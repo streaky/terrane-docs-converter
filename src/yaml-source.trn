@@ -142,6 +142,10 @@ function project-record semantic-record throws throwable; record ref document-va
         (document-text; documentation, 'title'), (document-text; documentation, 'summary'), number
     projected.ir = record.to-document;
     projected.ir-json = record.encoded
+    security = document-field; record, 'security'
+    if (document-text; record, 'kind') == 'security-contract'
+        for section in (project-security-sections; security)
+            projected.sections.append; section
     blocks = document-field; documentation, 'blocks'
     for block-index in (range; 0, (blocks.length;))
         raw-block = (blocks.item; block-index).value

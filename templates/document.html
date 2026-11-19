@@ -9,7 +9,10 @@
 {% endif %}{% if record.tags %}<ul class="tags">{% for tag in record.tags %}<li>{{ tag }}</li>{% endfor %}</ul>
 {% endif %}{% if record.replacement %}<p class="replacement">Replacement: <a href="{{ record.replacement-url }}">{{ record.replacement-title }}</a></p>
 {% endif %}{% if record.summary %}<div class="summary">{{ record.summary|safe }}</div>
-{% endif %}{% if record.surface.visible %}{% include 'surface.html' %}{% endif %}{% for block in record.blocks %}{% include 'block.html' %}{% endfor %}{% for section in record.sections %}{% for close in section.closes %}</section>
+{% endif %}{% if record.surface.visible %}{% include 'surface.html' %}{% endif %}{% for section in record.security-sections %}<section id="{{ section.id }}">
+<h{{ section.level }}>{{ section.title }}</h{{ section.level }}>
+{% for block in section.blocks %}{% include 'block.html' %}{% endfor %}</section>
+{% endfor %}{% for block in record.blocks %}{% include 'block.html' %}{% endfor %}{% for section in record.sections %}{% for close in section.closes %}</section>
 {% endfor %}<section id="{{ section.id }}">
 <h{{ section.level }}>{{ section.title }}</h{{ section.level }}>
 {% for block in section.blocks %}{% include 'block.html' %}{% endfor %}{% endfor %}{% for close in record.section-closes %}</section>

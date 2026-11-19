@@ -177,6 +177,9 @@ function validate-publication-graph none throws throwable; document ref semantic
         surface = document-field; record.ir, 'surface'
         validate-prose-fields; document, record, documentation
         validate-surface-references; document, record, surface
+        security = document-field; record.ir, 'security'
+        if record.kind == 'security-contract'
+            validate-security-prose; document, record, security
         if record.source-path.contains.end; '.md'
             for block in (record-blocks; record)
                 linked-prose; document, record, block.body, true

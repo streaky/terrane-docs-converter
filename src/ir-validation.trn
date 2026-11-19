@@ -394,6 +394,115 @@ function validate-sections none throws ir-error; value ref document-value, locat
             validate-sections; children.value, section-location + '.sections', depth + 1
         index = index + 1
     return none
+function validate-nonempty-string throws ir-error; value ref document-value, location string
+    require-kind; value, 'string', location
+    if (value.scalar.trim;) == ''
+        throw ir-error; (location + ': must not be empty')
+
+function validate-nonempty-prose-list throws ir-error; value ref document-value, location string
+    require-kind; value, 'list', location
+    if (value.length;) == 0
+        throw ir-error; (location + ': requires at least one nonempty string')
+    for index in (range; 0, (value.length;))
+        entry = (value.item; index).value
+        validate-nonempty-string; entry, location + '[' + (index + 1) + ']'
+
+function validate-security-path throws ir-error; source string, location string
+    if source == '' or (source.contains.start; '/') or (source.contains; '\\') or (source.contains; "\0")
+        throw ir-error; (location + ': expected a repository-relative POSIX path')
+    for component in (source.split; '/')
+        if component == '' or component == '.' or component == '..'
+            throw ir-error; (location + ': path contains an unsafe component')
+
+function validate-security-contract throws ir-error; value ref document-value
+    location string = 'record.security'
+    require-kind; value, 'map', location
+    reject-unknown; value, (list; 'audiences', 'invariant', 'threats', 'assumptions', 'limitations', 'guidance', 'review', 'files'), location
+    audiences = require-field; value, 'audiences', 'list', location
+    if (audiences.length;) == 0
+        throw ir-error; (location + '.audiences: requires at least one audience')
+    seen-audiences list of string = list;
+    for index in (range; 0, (audiences.length;))
+        audience = (audiences.item; index).value
+        validate-nonempty-string; audience, location + '.audiences[' + (index + 1) + ']'
+        if audience.scalar != 'core' and audience.scalar != 'application'
+            throw ir-error; (location + '.audiences: expected core or application')
+        if contains-id; seen-audiences, audience.scalar
+            throw ir-error; (location + '.audiences: duplicate audience ' + audience.scalar)
+        seen-audiences.append; audience.scalar
+    for name in (list; 'invariant', 'guidance')
+        prose = require-field; value, name, 'string', location
+        validate-nonempty-string; prose, location + '.' + name
+    for name in (list; 'threats', 'assumptions', 'limitations')
+        entries = document-field; value, name
+        validate-nonempty-prose-list; entries, location + '.' + name
+    review = require-field; value, 'review', 'map', location
+    reject-unknown; review, (list; 'considerations'), location + '.review'
+    considerations = document-field; review, 'considerations'
+    validate-nonempty-prose-list; considerations, location + '.review.considerations'
+    files = require-field; value, 'files', 'list', location
+    if (files.length;) == 0
+        throw ir-error; (location + '.files: requires at least one file')
+    paths list of string = list;
+    enforcement bool = false
+    evidence bool = false
+    for index in (range; 0, (files.length;))
+        file = (files.item; index).value
+        file-location = location + '.files[' + (index + 1) + ']'
+        require-kind; file, 'map', file-location
+        reject-unknown; file, (list; 'path', 'role', 'detail'), file-location
+        path-value = require-field; file, 'path', 'string', file-location
+        role-value = require-field; file, 'role', 'string', file-location
+        detail = require-field; file, 'detail', 'string', file-location
+        validate-security-path; path-value.scalar, file-location + '.path'
+        validate-nonempty-string; detail, file-location + '.detail'
+        if contains-id; paths, path-value.scalar
+            throw ir-error; (file-location + '.path: duplicate path ' + path-value.scalar)
+        paths.append; path-value.scalar
+        if role-value.scalar == 'enforcement'
+            enforcement = true
+            if not (path-value.scalar.contains.end; '.rs') and not (path-value.scalar.contains.end; '.trn')
+                throw ir-error; (file-location + '.path: enforcement paths must end in .rs or .trn')
+        else if role-value.scalar == 'evidence'
+            evidence = true
+        else if role-value.scalar != 'dependency'
+            throw ir-error; (file-location + '.role: expected enforcement, dependency, or evidence')
+    if not enforcement
+        throw ir-error; (location + '.files: requires an enforcement file')
+    if not evidence
+        throw ir-error; (location + '.files: requires an evidence file')
+
+function reject-security-block-ids throws ir-error; blocks ref document-value
+    reserved = security-section-ids;
+    for index in (range; 0, (blocks.length;))
+        block = (blocks.item; index).value
+        if contains-id; reserved, (document-text; block, 'id')
+            throw ir-error; 'record.documentation: authored block id collides with generated security anchor'
+        annotations = document-field; block, 'annotations'
+        for annotation-index in (range; 0, (annotations.length;))
+            annotation = (annotations.item; annotation-index).value
+            if contains-id; reserved, (document-text; annotation, 'id')
+                throw ir-error; 'record.documentation: annotation id collides with generated security anchor'
+
+function reject-security-section-ids throws ir-error; sections ref document-value
+    reserved = security-section-ids;
+    for index in (range; 0, (sections.length;))
+        section = (sections.item; index).value
+        if contains-id; reserved, (document-text; section, 'id')
+            throw ir-error; 'record.documentation: authored section id collides with generated security anchor'
+        blocks = document-field; section, 'blocks'
+        children = document-field; section, 'sections'
+        reject-security-block-ids; blocks
+        reject-security-section-ids; children
+
+function reject-security-anchor-collisions throws ir-error; value ref document-value
+    documentation = document-field; value, 'documentation'
+    blocks = document-field; documentation, 'blocks'
+    examples = document-field; documentation, 'examples'
+    sections = document-field; documentation, 'sections'
+    reject-security-block-ids; blocks
+    reject-security-block-ids; examples
+    reject-security-section-ids; sections
 
 public function validate-ir-record none throws ir-error; value ref document-value
     require-kind; value, 'map', 'record'
@@ -401,18 +510,29 @@ public function validate-ir-record none throws ir-error; value ref document-valu
     if version.scalar != '1'
         throw ir-error; ('record.format: unsupported format version ' + version.scalar)
     allowed list of string = list; 'format'
-    for key in (list; 'id', 'kind', 'surface', 'lifecycle', 'documentation', 'provenance', 'implementation')
+    for key in (list; 'id', 'kind', 'surface', 'lifecycle', 'documentation', 'security', 'provenance', 'implementation')
         allowed.append; key
     reject-unknown; value, allowed, 'record'
     record-id = require-field; value, 'id', 'string', 'record'
     if record-id.scalar == ''
         throw ir-error; 'record.id: must not be empty'
     record-kind = require-field; value, 'kind', 'string', 'record'
-    if not (contains-id; (list; 'manual', 'topic', 'chapter', 'appendix', 'namespace', 'index', 'glossary', 'syntax', 'statement', 'expression', 'operator', 'literal', 'protocol', 'descriptor', 'class', 'interface', 'trait', 'function', 'method-family', 'method', 'property', 'field', 'constant', 'command', 'option', 'manifest-key', 'diagnostic'), record-kind.scalar)
+    security = value.field; 'security'
+    if record-kind.scalar == 'security-contract'
+        if security.failed or security.value.kind == 'none'
+            throw ir-error; 'record.security: required for security-contract records'
+        validate-security-contract; security.value
+    else if not security.failed
+        throw ir-error; 'record.security: only allowed for security-contract records'
+    if not (contains-id; (list; 'manual', 'topic', 'chapter', 'appendix', 'namespace', 'index', 'glossary', 'syntax', 'statement', 'expression', 'operator', 'literal', 'protocol', 'descriptor', 'class', 'interface', 'trait', 'function', 'method-family', 'method', 'property', 'field', 'constant', 'command', 'option', 'manifest-key', 'diagnostic', 'security-contract'), record-kind.scalar)
         throw ir-error; ('record.kind: unknown format-1 record kind ' + record-kind.scalar)
     surface = document-field; value, 'surface'
     if surface.kind != 'none' and surface.kind != 'map' and surface.kind != 'string'
         throw ir-error; 'record.surface: expected a structured surface, legacy namespace string, or null'
+    if record-kind.scalar == 'security-contract'
+        declared-surface = value.field; 'surface'
+        if declared-surface.failed or declared-surface.value.kind != 'none'
+            throw ir-error; 'record.surface: security-contract records require explicit null surface'
     optional-kind; value, 'lifecycle', 'map', 'record'
     optional-kind; value, 'provenance', 'map', 'record'
     documentation = require-field; value, 'documentation', 'map', 'record'
@@ -453,8 +573,9 @@ public function validate-ir-record none throws ir-error; value ref document-valu
     blocks = documentation.field; 'blocks'
     if not blocks.failed
         validate-block-list; blocks.value, 'record.documentation.blocks'
+    if record-kind.scalar == 'security-contract'
+        reject-security-anchor-collisions; value
     return none
-
 
 public function validate-ir-manifest none throws ir-error; value ref document-value
     require-kind; value, 'map', 'manifest'
