@@ -1,6 +1,9 @@
 namespace docs-converter
 
-from /core/testing import application-artifact, skip, fail as test-fail, assert-equal-string
+from /core/collections import list
+from /deps/tempfile import tempdir
+from /core/process/child import process-error, run-process
+from /core/testing import application-artifact, test-arguments, skip, fail as test-fail, assert-equal-string
 from /core/errors import throwable
 
 function test-diagrams-publish-portable-assets-without-partial-failures none throws throwable;
@@ -11,19 +14,31 @@ function test-diagrams-publish-portable-assets-without-partial-failures none thr
     else
         test-fail; 'end-to-end application artifact was not supplied'
         return none
-    available bool = rust
-        ["dot", "rsvg-convert"].iter().all(|tool| {
-            std::process::Command::new(tool).arg("--version").output().is_ok()
-        })
+    available bool = true
+    try
+        _ = run-process; 'dot', (list; '-V')
+        _ = run-process; 'rsvg-convert', (list; '--version')
+    catch process-error
+        available = false
     if not available
         skip; 'diagram integration requires Graphviz and librsvg'
         return none
+    supplied = test-arguments;
+    pygments-venv string = ''
+    if supplied.length > 1 and supplied[1].is-text
+        pygments-venv = supplied[1].text
+    if pygments-venv == ''
+        test-fail; 'diagram HTML regression requires the Pygments venv as test argument 2'
+        return none
+    directory = tempdir;
+    staging = temporary-directory-path; directory
+    root = staging + '/manual'
+    output = staging + '/output with spaces'
+    html-path = output + '/guide.html'
+    markdown-path = output + '/guide.md'
     problem string = rust
         (|| -> Result<(), Box<dyn std::error::Error>> {
-            use sha2::{Digest, Sha256};
-            let directory = tempfile::tempdir()?;
-            let root = directory.path().join("manual");
-            let output = directory.path().join("output with spaces");
+            let root = std::path::Path::new(&root);
             std::fs::create_dir_all(root.join("records"))?;
             std::fs::create_dir_all(root.join("diagrams"))?;
             std::fs::create_dir_all(root.join("notes"))?;
@@ -70,25 +85,62 @@ function test-diagrams-publish-portable-assets-without-partial-failures none thr
               see-also: []
             provenance: {specification: [], conformance: [], compiler: null}
             "#)?;
-            let convert = |format: &str, filename: &str| {
-                std::process::Command::new(&executable).arg(format).arg(&root).arg(output.join(filename)).output()
-            };
-            for (format, filename) in [("html", "guide.html"), ("markdown", "guide.md")] {
-                let result = convert(format, filename)?;
-                if !result.status.success() || !result.stdout.is_empty() {
-                    return Err(String::from_utf8_lossy(&result.stderr).into_owned().into());
-                }
-            }
-            let html = std::fs::read_to_string(output.join("guide.html"))?;
-            let markdown = std::fs::read_to_string(output.join("guide.md"))?;
+            Ok(())
+        })().err().map(|error| error.to_string()).unwrap_or_default()
+    assert-equal-string; problem, ''
+    html-result = run-process; executable, (list; 'html', root, html-path, '--pygments-venv', pygments-venv)
+    require-child-exit; html-result, 0
+    markdown-result = run-process; executable, (list; 'markdown', root, markdown-path, '--pygments-venv', pygments-venv)
+    require-child-exit; markdown-result, 0
+    if html-result.stdout != b'' or markdown-result.stdout != b''
+        test-fail; 'diagram conversion unexpectedly wrote stdout'
+    reader = instance bounded-text-reader;
+    markdown = reader.read; markdown-path
+    if markdown.failed
+        test-fail; markdown.message
+    content-problem string = rust
+        (|| -> Result<(), Box<dyn std::error::Error>> {
+            let html = std::fs::read_to_string(&html_path)?;
+            let markdown = std::fs::read_to_string(&markdown_path)?;
             if html.matches("data:image/svg+xml;base64,").count() != 2
                 || !html.contains("Preserve the <strong>caption</strong>.")
                 || !markdown.contains("Preserve the **caption**.")
                 || !markdown.contains(r"Source \[input\] becomes native output\.") {
                 return Err("diagram vectors, caption, or Markdown alternatives were lost".into());
             }
-            let assets = output.join("docs-converter-assets/diagrams");
-            let mut baseline = std::collections::BTreeMap::new();
+            Ok(())
+        })().err().map(|error| error.to_string()).unwrap_or_default()
+    assert-equal-string; content-problem, ''
+    assert-equal-string; (diagram-assets-problem; output, markdown.value), ''
+    # A new first image must not publish if a later image cannot render.
+    change-problem string = rust
+        (|| -> Result<(), Box<dyn std::error::Error>> {
+            let root = std::path::Path::new(&root);
+            let flow = root.join("diagrams/flow.yaml");
+            std::fs::write(&flow, std::fs::read_to_string(&flow)?.replace("label: Source", "label: Changed source"))?;
+            let mut page = std::fs::read_to_string(root.join("records/page.yaml"))?;
+            let tiny = std::fs::read_to_string(root.join("style.yaml"))?.replace("nodes: 12", "nodes: 1");
+            std::fs::write(root.join("tiny.yaml"), tiny)?;
+            let second_style = page.rfind("style: style.yaml").ok_or("inline pack reference missing")?;
+            page.replace_range(second_style..second_style + "style: style.yaml".len(), "style: tiny.yaml");
+            std::fs::write(root.join("records/page.yaml"), page)?;
+            Ok(())
+        })().err().map(|error| error.to_string()).unwrap_or_default()
+    assert-equal-string; change-problem, ''
+    failed = run-process; executable, (list; 'markdown', root, markdown-path, '--pygments-venv', pygments-venv)
+    require-child-exit; failed, 1
+    current = reader.read; markdown-path
+    if failed.stdout != b'' or current.failed or current.value != markdown.value
+        test-fail; 'failed diagram rendering replaced the main output'
+    assert-equal-string; (diagram-assets-problem; output, markdown.value), ''
+    return none
+
+function diagram-assets-problem string; output ref string, markdown ref string
+    return rust
+        (|| -> Result<(), Box<dyn std::error::Error>> {
+            use sha2::{Digest, Sha256};
+            let assets = std::path::Path::new(output).join("docs-converter-assets/diagrams");
+            let mut count = 0;
             for entry in std::fs::read_dir(&assets)? {
                 let path = entry?.path();
                 let bytes = std::fs::read(&path)?;
@@ -97,31 +149,10 @@ function test-diagrams-publish-portable-assets-without-partial-failures none thr
                     || !markdown.contains(&format!("docs-converter-assets/diagrams/{digest}")) {
                     return Err("Markdown did not reference its content-addressed PNG".into());
                 }
-                baseline.insert(path.file_name().unwrap().to_owned(), bytes);
+                count += 1;
             }
-            if baseline.len() != 2 {
+            if count != 2 {
                 return Err("one of the two authored diagrams has no PNG asset".into());
-            }
-            // A new first image must not publish if a later image cannot render.
-            std::fs::write(root.join("diagrams/flow.yaml"), flow.replace("label: Source", "label: Changed source"))?;
-            let mut page = std::fs::read_to_string(root.join("records/page.yaml"))?;
-            let tiny = std::fs::read_to_string(root.join("style.yaml"))?.replace("nodes: 12", "nodes: 1");
-            std::fs::write(root.join("tiny.yaml"), tiny)?;
-            let second_style = page.rfind("style: style.yaml").ok_or("inline pack reference missing")?;
-            page.replace_range(second_style..second_style + "style: style.yaml".len(), "style: tiny.yaml");
-            std::fs::write(root.join("records/page.yaml"), page)?;
-            let failed = convert("markdown", "guide.md")?;
-            if failed.status.success() || !failed.stdout.is_empty() || std::fs::read_to_string(output.join("guide.md"))? != markdown {
-                return Err("failed diagram rendering replaced the main output".into());
-            }
-            let current: std::collections::BTreeMap<_, _> = std::fs::read_dir(&assets)?.map(|entry| {
-                let path = entry?.path();
-                Ok((path.file_name().unwrap().to_owned(), std::fs::read(path)?))
-            }).collect::<Result<_, std::io::Error>>()?;
-            if current != baseline {
-                return Err("failed diagram rendering published a partial PNG asset set".into());
             }
             Ok(())
         })().err().map(|error| error.to_string()).unwrap_or_default()
-    assert-equal-string; problem, ''
-    return none

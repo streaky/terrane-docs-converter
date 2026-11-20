@@ -91,10 +91,11 @@ function merge-diagram-outputs list of diagram-output; outputs list of diagram-o
             outputs.append; addition
     return outputs
 
-function publication-context publication-template-context throws throwable; document ref semantic-document, highlighter ref example-highlighter, html bool
+function publication-context publication-template-context throws throwable; document ref semantic-document, html bool, highlight-css string
     context map of string, template-value = map;
     diagrams list of diagram-output = list;
     context.set; 'title', (text-value; document.title)
+    context.set; 'highlight-css', (text-value; highlight-css)
     context.set; 'landing', (text-value; ('#' + document.landing))
     context.set; 'navigation', (list-value; (navigation-context; document, (document-field; document.ir, 'navigation')))
     records list of template-value = list;
@@ -166,7 +167,7 @@ function publication-context publication-template-context throws throwable; docu
             related.append; (object-value; relation)
         fields.set; 'related', (list-value; related)
         fields.set; 'surface', (surface-context; document, record, html)
-        block-context = template-blocks; document, record, record.blocks, highlighter, html
+        block-context = template-blocks; document, record, record.blocks, html
         fields.set; 'blocks', block-context.blocks
         diagrams = merge-diagram-outputs; diagrams, block-context.diagrams
         sections list of template-value = list;
@@ -188,7 +189,7 @@ function publication-context publication-template-context throws throwable; docu
                 level = 6
             section-fields.set; 'level', (text-value; (level.to-string;))
             section-fields.set; 'heading', (text-value; (heading-marker; section.depth + 2))
-            section-context = template-blocks; document, record, section.blocks, highlighter, html
+            section-context = template-blocks; document, record, section.blocks, html
             section-fields.set; 'blocks', section-context.blocks
             diagrams = merge-diagram-outputs; diagrams, section-context.diagrams
             if record.kind == 'security-contract' and (contains-id; security-ids, section.id)
@@ -213,10 +214,10 @@ function document-string-items list of string; value document-value
         index = index + 1
     return items
 
-function render-publication render-result; engine ref template-engine, name string, document ref semantic-document, highlighter ref example-highlighter, html bool
+function render-publication render-result; engine ref template-engine, name string, document ref semantic-document, html bool, highlight-css string = ''
     result = instance render-result;
     try
-        context = publication-context; document, highlighter, html
+        context = publication-context; document, html, highlight-css
         result.content = engine.fetch-context; name, context.fields, 0
         result.diagrams = context.diagrams
     catch throwable as failure

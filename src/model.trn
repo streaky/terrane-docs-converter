@@ -2,6 +2,7 @@ namespace docs-converter
 
 from /core/collections import list
 from /core/documents import document-value, make-document-none
+from /core/errors import throwable
 
 public class semantic-block
     kind string = 'markdown'
@@ -136,4 +137,5 @@ public interface pdf-backend
     function write-pdf sink-result; document ref semantic-document, output string
 
 public interface example-highlighter
-    function highlight string; language string, source string
+    function highlight string throws throwable; language string, source string
+    function stylesheet string throws throwable;

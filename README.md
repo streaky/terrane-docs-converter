@@ -14,14 +14,27 @@ The converter loads the format-1 YAML IR described by `manual/spec.md`, projects
 
 HTML is rendered from the semantic model rather than by round-tripping the whole publication through Markdown. Authored Markdown fields are converted as individual fragments, while IR identity, hierarchy, block kinds, example languages, and cross-reference links remain available to the HTML renderer.
 
-PDF uses that same HTML directly through `streaky/chromium`: YAML IR → semantic model → HTML DOM → PDF. It never serializes the publication to Markdown. The former `pdf_oxide::Pdf::from_html` backend converted HTML to Markdown internally and could damage code/prose boundaries; it is no longer used. The converter selects background printing, CSS page sizing, and disclosure expansion; the library waits for embedded images/fonts and returns PDF bytes. Hidden responses stay hidden, and the HTML's print styles wrap long preformatted lines.
+PDF uses that same HTML directly through `streaky/chromium`: YAML IR → semantic model → HTML DOM → PDF. It never serializes the publication to Markdown. HTML and PDF highlight every generated preformatted code block with Pygments and share the embedded syntax-highlighting stylesheet; inline code is unchanged. Markdown and JSON do not use Pygments and work independently of its runtime. Unknown language names are rendered as plain text.
+
+The Pygments package's private Python environment must be provisioned before using HTML or PDF:
+
+```text
+python3 ../../packages/pygments/tools/setup.py
+```
+
+Run this from the converter root. The default runtime is `../../packages/pygments/.trn/venv`, also resolved from the current working directory. Use `--pygments-venv PATH` to select a separately provisioned environment (for example, in a deployment). The standalone converter binary needs that runtime for HTML/PDF highlighting, but does not need the converter's template directory.
+
+PDF uses the Chromium backend and print policy; the browser waits for embedded images/fonts and returns PDF bytes. Hidden responses stay hidden, and the HTML's print styles wrap long preformatted lines.
 
 PDF generation requires an installed Chromium/Chrome executable. It is detected on the normal search path; set `CHROME=/absolute/path/to/chrome` when necessary. The converter does not download a browser, disable its sandbox, or fall back to a Markdown-based renderer. HTML, Markdown and JSON commands do not launch Chromium. The browser uses a temporary private profile; on Unix, keep `TMPDIR` short enough for Chromium's Unix-domain sockets (the normal `/tmp` default works).
+HTML/PDF highlight failures occur before output publication: conversion reports the error on stderr, exits with status 1, and leaves an existing destination untouched. Successful conversions leave stdout empty and write the requested file atomically.
+
+Markdown diagrams are emitted as PNG files in a sibling `docs-converter-assets/diagrams/` directory, linked with relative URLs and named by full SHA-256 content digest. All diagrams render before any sidecar or main-output write; render failures leave existing outputs untouched. Sidecars publish atomically before the Markdown file, so a later write failure may leave already-published sidecars.
 
 ## Usage
 
 ```text
-terrane run . -- <markdown|html|json|pdf> <manual-root> <output> [record-id] [--publication id=root]...
+terrane run . -- <markdown|html|json|pdf> <manual-root> <output> [record-id] [--publication id=root]... [--pygments-venv PATH]
 ```
 
 For example:
@@ -35,22 +48,20 @@ The optional record ID limits conversion to one topic or chapter. PDF output int
 
 Imports resolve by publication ID in sibling directories by default. Repeat `--publication id=root` to override source locations; override paths are relative to the working directory. Imported pages remain in the reference registry, not the rendered publication. Cross-publication links use `<publication-id>.html#<anchor>`, so deploy complete HTML publications under those names. A selected-page output links omitted pages to the complete publication.
 
-Conversion failures are written to stderr and exit with status 1; successful conversions leave stdout empty and write the requested file atomically. Markdown diagrams are emitted as PNG files in a sibling `docs-converter-assets/diagrams/` directory, linked with relative URLs and named by full SHA-256 content digest. All diagrams render before any sidecar or main-output write; render failures leave existing outputs untouched. Sidecars publish atomically before the Markdown file, so a later write failure may leave already-published sidecars.
-
 ## Development
 
 Use a current Terrane compiler with grouped imports, call layout, and structured
 assignment blocks, then run:
 
 ```text
-terrane test .
+terrane test . --tier unit
 terrane build .
 ```
 
-The end-to-end PDF regression checks real generated PDF text, including code/prose transitions, literal backticks, and response visibility. It requires Chromium/Chrome and Poppler's `pdftotext`; it explicitly skips when either is unavailable. To select the browser in the isolated test environment:
+The end-to-end highlighting regression exercises generated HTML and requires the provisioned Pygments environment. The PDF regression checks real generated PDF text, including code/prose transitions, literal backticks, and response visibility; it also requires Chromium/Chrome and Poppler's `pdftotext` and skips without an explicit browser argument or an available extractor. It drives the application artifact rather than importing the browser library. Supply the browser path first and the absolute Pygments venv path second:
 
 ```text
-terrane test . --tier end-to-end --argument /absolute/path/to/chrome --timeout 60s
+terrane test . --tier end-to-end --argument /absolute/path/to/chrome --argument /absolute/path/to/pygments-venv --timeout 60s
 ```
 
 The Tokio pin must support the stable runtime-ID API used by Terrane's test runtime; the converter currently pins 1.53.0. Keep `terrane-dependencies.lock` in sync through normal Terrane builds rather than editing generated dependency state.
@@ -61,7 +72,7 @@ HTML and Markdown layouts live in `templates/`. The `streaky/template` dependenc
 
 The template package's build-time tool currently requires its compiler-checkout helper dependencies, so keep that checkout layout for source builds. The resulting converter executable does not require the checkout.
 
-Each renderer owns a compiled engine and supplies an independent publication context on every render. HTML templates autoescape titles, IDs, example source, responses, and link targets. Only Markdown fragments already converted by the Markdown dependency use `safe`. Markdown templates preserve their input text without HTML escaping.
+Each renderer owns a compiled engine and supplies an independent publication context on every render. HTML templates autoescape titles, IDs, example source, responses, and link targets. Markdown fragments already converted by the Markdown dependency and package-generated highlighting CSS use `safe`. A final generated-code pass decodes the escaped code text exactly once and replaces complete preformatted code nodes with Pygments' safe HTML; inline code and surrounding prose remain unchanged. This includes example files, visible responses, grammar, signatures, and Markdown fences in legacy pages or exercises. Markdown templates preserve their input text without HTML escaping.
 
 Ordinary string composition uses Terrane's string `+` syntax. JSON retains the document encoder for string escaping and is not rendered through templates.
 

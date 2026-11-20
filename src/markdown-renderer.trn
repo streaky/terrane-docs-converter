@@ -3,16 +3,10 @@ namespace docs-converter
 from /streaky/template import template-engine
 from /generated/template/docs-converter import make-template-engine
 
-public class plain-example-highlighter implements example-highlighter
-    function highlight string; language string, source string
-        return source
 
 public class markdown-renderer implements document-renderer
-    highlighter example-highlighter = instance plain-example-highlighter;
     private engine template-engine = make-template-engine;
 
-    function construct; highlighter example-highlighter
-        this.highlighter = highlighter
 
     function render render-result; document ref semantic-document
-        return render-publication; this.engine, 'document.md', document, this.highlighter, false
+        return render-publication; this.engine, 'document.md', document, false

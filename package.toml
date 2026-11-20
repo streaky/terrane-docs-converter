@@ -20,6 +20,9 @@ path = "../../packages/diagrams"
 [terrane-dependencies.streaky.chromium]
 path = "../../packages/chromium"
 
+[terrane-dependencies.streaky.pygments]
+path = "../../packages/pygments"
+
 [consumers.template]
 tool = "streaky/template::template"
 args = ["--namespace", "generated/template/docs-converter", "--root", "templates", "--template", "document.html", "--template", "document.md"]

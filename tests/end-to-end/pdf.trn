@@ -1,23 +1,31 @@
 namespace docs-converter
 
+from /core/collections import list
+from /core/process import environment-pair, native-text
+from /core/process/child import process-error, process-options, run-process
+from /deps/tempfile import tempdir
 from /core/testing import application-artifact, test-arguments, skip, fail as test-fail, assert-equal-string
 from /core/errors import throwable
-from /streaky/chromium import find-executable
 
 function test-pdf-preserves-content-and-pagination none throws throwable;
     supplied = test-arguments;
     configured string = ''
+    pygments-venv string = ''
     if supplied.length > 0 and supplied[0].is-text
         configured = supplied[0].text
+    if supplied.length > 1 and supplied[1].is-text
+        pygments-venv = supplied[1].text
+    if pygments-venv == ''
+        test-fail; 'PDF regression requires the provisioned Pygments venv as test argument 2 (--argument <absolute-venv-path>)'
+        return none
     chrome = configured
     if chrome == ''
-        detected = find-executable;
-        if detected != none
-            chrome = detected
-    if chrome == ''
         skip; 'PDF regression requires Chromium/Chrome; pass --argument <executable>'
-    extractor bool = rust
-        std::process::Command::new("pdftotext").arg("-v").output().is_ok()
+    extractor bool = true
+    try
+        _ = run-process; 'pdftotext', (list; '-v')
+    catch process-error
+        extractor = false
     if not extractor
         skip; 'PDF regression requires Poppler pdftotext'
     artifact = application-artifact;
@@ -27,11 +35,14 @@ function test-pdf-preserves-content-and-pagination none throws throwable;
     else
         test-fail; 'end-to-end application artifact was not supplied'
         return none
+    directory = tempdir;
+    root = temporary-directory-path; directory
+    output = root + '/book.pdf'
     problem string = rust
         (|| -> Result<(), Box<dyn std::error::Error>> {
-            let directory = tempfile::tempdir()?;
-            std::fs::write(directory.path().join("manual.yaml"), "format: 1\npublication: {id: regression, kind: book}\ntitle: PDF regression\nlanding: book.regression\nnavigation:\n  - source: page.yaml\n    contents: []\n  - group: Chapters\n    numbering: decimal\n    children:\n      - number: 1\n        source: second.yaml\n        contents: []\n")?;
-            std::fs::write(directory.path().join("page.yaml"), r#"
+            let directory = std::path::Path::new(&root);
+            std::fs::write(directory.join("manual.yaml"), "format: 1\npublication: {id: regression, kind: book}\ntitle: PDF regression\nlanding: book.regression\nnavigation:\n  - source: page.yaml\n    contents: []\n  - group: Chapters\n    numbering: decimal\n    children:\n      - number: 1\n        source: second.yaml\n        contents: []\n")?;
+            std::fs::write(directory.join("page.yaml"), r#"
             format: 1
             id: book.regression
             kind: chapter
@@ -76,25 +87,22 @@ function test-pdf-preserves-content-and-pagination none throws throwable;
               see-also: []
             provenance: {specification: [], conformance: [], compiler: null}
             "#)?;
-            std::fs::write(directory.path().join("second.yaml"), "format: 1\nid: book.second\nkind: chapter\nlifecycle: {status: current, stability: experimental, since: '0.1'}\ndocumentation:\n  status: complete\n  title: Second chapter\n  summary: ''\n  blocks:\n    - {type: markdown, markdown: SECOND_CHAPTER_BODY}\n    - {type: page-break}\n  sections: []\n  see-also: []\nprovenance: {specification: [], conformance: [], compiler: null}\n")?;
-            let output = directory.path().join("book.pdf");
-            let mut command = std::process::Command::new(&executable);
-            command.arg("pdf").arg(directory.path()).arg(&output).env("CHROME", &chrome);
-            // The runner's deeply nested TMPDIR exceeds Chromium's Unix-domain
-            // socket path limit. Chromium still creates a private random profile.
-            if cfg!(unix) {
-                command.env("TMPDIR", "/tmp");
-            }
-            let converted = command.output()?;
-            if !converted.status.success() {
-                return Err(format!("PDF conversion failed: {}", String::from_utf8_lossy(&converted.stderr)).into());
-            }
-            let extracted = std::process::Command::new("pdftotext")
-                .arg("-layout").arg(&output).arg("-").output()?;
-            if !extracted.status.success() {
-                return Err(format!("PDF extraction failed: {}", String::from_utf8_lossy(&extracted.stderr)).into());
-            }
-            let text = String::from_utf8(extracted.stdout)?;
+            std::fs::write(directory.join("second.yaml"), "format: 1\nid: book.second\nkind: chapter\nlifecycle: {status: current, stability: experimental, since: '0.1'}\ndocumentation:\n  status: complete\n  title: Second chapter\n  summary: ''\n  blocks:\n    - {type: markdown, markdown: SECOND_CHAPTER_BODY}\n    - {type: page-break}\n  sections: []\n  see-also: []\nprovenance: {specification: [], conformance: [], compiler: null}\n")?;
+            Ok(())
+        })().err().map(|error| error.to_string()).unwrap_or_default()
+    assert-equal-string; problem, ''
+    options = instance process-options;
+    options.environment.append; (environment-pair; (native-text; 'CHROME'), (native-text; chrome))
+    # Keep Chromium's private profile beneath a short TMPDIR for its Unix socket.
+    options.environment.append; (environment-pair; (native-text; 'TMPDIR'), (native-text; '/tmp'))
+    converted = run-process; executable, (list; 'pdf', root, output, '--pygments-venv', pygments-venv), options
+    require-child-exit; converted, 0
+    extracted = run-process; 'pdftotext', (list; '-layout', output, '-')
+    require-child-exit; extracted, 0
+    text-bytes = move extracted.stdout
+    content-problem string = rust
+        (|| -> Result<(), Box<dyn std::error::Error>> {
+            let text = String::from_utf8(text_bytes)?;
             let lines: Vec<_> = text.lines().map(str::trim).filter(|line| !line.is_empty()).collect();
             let expected = ["BEFORE_NORMAL", "terrane run hello.trn", "Hello from Terrane",
                 "AFTER_RESPONSE_NORMAL", "completed-count = 3", "AFTER_CODE_NORMAL",
@@ -136,5 +144,5 @@ function test-pdf-preserves-content-and-pagination none throws throwable;
             }
             Ok(())
         })().err().map(|error| error.to_string()).unwrap_or_default()
-    assert-equal-string; problem, ''
+    assert-equal-string; content-problem, ''
     return none

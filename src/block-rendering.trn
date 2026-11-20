@@ -142,7 +142,7 @@ function table-context template-value throws throwable; document ref semantic-do
     fields.set; 'rows', (list-value; projected)
     return object-value; fields
 
-function template-blocks block-template-context throws throwable; document ref semantic-document, record ref semantic-record, blocks ref (list of semantic-block), highlighter ref example-highlighter, html bool
+function template-blocks block-template-context throws throwable; document ref semantic-document, record ref semantic-record, blocks ref (list of semantic-block), html bool
     items list of template-value = list;
     diagrams list of diagram-output = list;
     for block in blocks
@@ -162,7 +162,7 @@ function template-blocks block-template-context throws throwable; document ref s
         fields.set; 'body', (text-value; rendered-body)
         fields.set; 'evidence', (template-strings; block.evidence)
         if block.kind == 'example'
-            fields.set; 'source', (text-value; (highlighter.highlight; block.language, block.source))
+            fields.set; 'source', (text-value; block.source)
             fields.set; 'language', (text-value; block.language)
             fields.set; 'fence', (text-value; (code-fence; block.source))
             fields.set; 'mode', (text-value; (document-text; block.ir, 'mode', 'illustrative'))
@@ -189,7 +189,7 @@ function template-blocks block-template-context throws throwable; document ref s
                 source = document-text; file, 'source'
                 language = document-text; file, 'language'
                 data.set; 'path', (text-value; (document-text; file, 'path'))
-                data.set; 'source', (text-value; (highlighter.highlight; language, source))
+                data.set; 'source', (text-value; source)
                 data.set; 'language', (text-value; language)
                 data.set; 'fence', (text-value; (code-fence; source))
                 files.append; (object-value; data)

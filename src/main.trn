@@ -2,6 +2,7 @@ namespace docs-converter
 
 from /core/process import arguments, exit, make-exit-status
 from /core/streams import stderr
+from /core/errors import throwable
 public class converter
     source documentation-source
     validator document-validator
@@ -44,7 +45,7 @@ public class converter
 public class pdf-converter
     source documentation-source = instance yaml-documentation-source;
     validator document-validator = instance book-validator;
-    backend pdf-backend = instance chromium-pdf-backend; (instance html-renderer; (instance plain-example-highlighter;))
+    backend pdf-backend
 
     function construct; source documentation-source, validator document-validator, backend pdf-backend
         this.source = source
@@ -80,7 +81,7 @@ function fail; message string
 function main;
     supplied = arguments;
     if supplied.length < 3
-        fail; 'usage: docs-converter <markdown|html|json|pdf> <manual-root> <output> [record-id] [--publication id=root]...'
+        fail; 'usage: docs-converter <markdown|html|json|pdf> <manual-root> <output> [record-id] [--publication id=root]... [--pygments-venv path]'
         return
     for argument in supplied
         if not argument.is-text
@@ -88,6 +89,7 @@ function main;
             return
     format = supplied[0].text
     selected string|none = none
+    pygments-venv string = '../../packages/pygments/.trn/venv'
     source-value = instance yaml-documentation-source;
     index int = 3
     while index < supplied.length
@@ -102,16 +104,34 @@ function main;
                 fail; '--publication requires id=root'
                 return
             source-value.publications.append; (instance publication-location; mapping[0], mapping[1])
+        else if value == '--pygments-venv'
+            index = index + 1
+            if index >= supplied.length or supplied[index].text == ''
+                fail; '--pygments-venv requires a private environment directory'
+                return
+            pygments-venv = supplied[index].text
         else if selected == none
             selected = value
         else
             fail; 'only one selected record may be supplied'
             return
         index = index + 1
+    renderer document-renderer = instance markdown-renderer;
+    if format == 'html' or format == 'pdf'
+        try
+            renderer = instance html-renderer; (instance pygments-example-highlighter; pygments-venv)
+        catch throwable as failure
+            fail; ('cannot prepare syntax highlighting: ' + failure.message)
+            return
+    else if format == 'json'
+        renderer = instance json-renderer;
+    else if format != 'markdown'
+        fail; ('unsupported output format: ' + format)
+        return
     if format == 'pdf'
         pdf-source documentation-source = source-value
         pdf-validator document-validator = instance book-validator;
-        pdf-backend-value pdf-backend = instance chromium-pdf-backend; (instance html-renderer; (instance plain-example-highlighter;))
+        pdf-backend-value pdf-backend = instance chromium-pdf-backend; renderer
         pdf-application = instance pdf-converter; pdf-source, pdf-validator, pdf-backend-value
         pdf-outcome = pdf-application.convert; supplied[1].text, supplied[2].text, selected
         if pdf-outcome.failed
@@ -119,14 +139,6 @@ function main;
         return
     source documentation-source = source-value
     validator document-validator = instance semantic-validator;
-    renderer document-renderer = instance markdown-renderer; (instance plain-example-highlighter;)
-    if format == 'html'
-        renderer = instance html-renderer; (instance plain-example-highlighter;)
-    else if format == 'json'
-        renderer = instance json-renderer;
-    else if format != 'markdown'
-        fail; ('unsupported output format: ' + format)
-        return
     sink output-sink = instance file-sink;
     application = instance converter; source, validator, renderer, sink
     outcome = application.convert; supplied[1].text, supplied[2].text, selected

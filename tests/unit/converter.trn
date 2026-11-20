@@ -29,7 +29,7 @@ function test-markdown-renderer-preserves-example-contract none throws test-fail
     record.sections = sections
     records list of semantic-record = list; record
     document.records = records
-    renderer = instance markdown-renderer; (instance plain-example-highlighter;)
+    renderer = instance markdown-renderer;
     result = renderer.render; document
     deny; result.failed
     assert; (result.content.contains; "```terrane\nprint; 'hello'\n```")
@@ -86,7 +86,7 @@ function test-renderers-preserve-literals-and-escape-html none throws test-failu
     assert; (rendered-html.content.contains; '&lt;tag&gt;&amp;{{title}}')
     assert; (rendered-html.content.contains; '&lt;script&gt;response&lt;/script&gt;')
     deny; (rendered-html.content.contains; '<script>')
-    markdown = instance markdown-renderer; (instance plain-example-highlighter;)
+    markdown = instance markdown-renderer;
     rendered-markdown = markdown.render; document
     deny; rendered-markdown.failed
     assert; (rendered-markdown.content.contains; '# <Guide & "quoted">')

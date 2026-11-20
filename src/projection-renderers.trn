@@ -2,18 +2,36 @@ namespace docs-converter
 
 from /core/collections import list
 from /core/documents import make-document-string
+from /core/errors import throwable
 from /streaky/template import template-engine
 from /generated/template/docs-converter import make-template-engine
 
+# Keep owned publication text outside a completion/catch capture: the successful
+# result can transfer its content and diagrams rather than snapshotting the book.
+function highlighted-publication render-result throws throwable; engine ref template-engine, document ref semantic-document, highlighter ref example-highlighter
+    css = highlighter.stylesheet;
+    rendered = render-publication; engine, 'document.html', document, true, css
+    if not rendered.failed
+        content = move rendered.content
+        rendered.content = highlight-html-code; content, highlighter
+    return move rendered
+
 public class html-renderer implements document-renderer
-    highlighter example-highlighter = instance plain-example-highlighter;
+    highlighter example-highlighter
     private engine template-engine = make-template-engine;
 
     function construct; highlighter example-highlighter
         this.highlighter = highlighter
 
     function render render-result; document ref semantic-document
-        return render-publication; this.engine, 'document.html', document, this.highlighter, true
+        try
+            return highlighted-publication; this.engine, document, this.highlighter
+        catch throwable as failure
+            failed = instance render-result; {
+                failed = true
+                message = failure.message
+            }
+            return failed
 function json-string string; value string
     return (make-document-string; value).encoded
 

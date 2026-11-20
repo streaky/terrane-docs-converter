@@ -1,0 +1,82 @@
+namespace docs-converter
+
+from /core/errors import throwable
+from /streaky/pygments import highlighter as pygments-highlighter, highlight-options
+from /core/collections import list, range
+
+# Plain HTML is an explicit renderer choice for callers without highlighting;
+# production HTML/PDF use pygments-example-highlighter instead.
+public class plain-example-highlighter implements example-highlighter
+    function highlight string throws throwable; language string, source string
+        escaped = html-escape-code; source
+        code-label = html-escape-code; language
+        return '<pre><code class="language-' + code-label + '">' + escaped + '</code></pre>'
+
+    function stylesheet string;
+        return ''
+
+public class pygments-example-highlighter implements example-highlighter
+    private renderer pygments-highlighter
+    private languages list of string = list;
+
+    function construct throws throwable; environment string
+        this.renderer = instance pygments-highlighter; environment
+        this.languages = this.renderer.available-lexers;
+
+    function highlight string throws throwable; language string, source string
+        selected = (language.trim;).lower;
+        supported bool = false
+        for alias in this.languages
+            if alias == selected
+                supported = true
+                break
+        if not supported
+            selected = 'text'
+        options = instance highlight-options;
+        options.css-class = 'highlight language-' + selected
+        return this.renderer.render; source, selected, options
+
+    function stylesheet string throws throwable;
+        return this.renderer.style-definitions; 'default', '.highlight'
+
+function html-escape-code string throws throwable; source string
+    return source.replace; (list; '&', '<', '>', '"', '\''), (list; '&amp;', '&lt;', '&gt;', '&quot;', '&#39;')
+
+function html-code-text string throws throwable; source string
+    # Paired replacement is non-cascading: a literal &amp;lt; stays &lt;,
+    # never becoming an active '<'. These are the template/CommonMark encodings.
+    return source.replace; (list; '&lt;', '&gt;', '&quot;', '&#39;', '&#x27;', '&apos;', '&amp;'), (list; '<', '>', '"', '\'', '\'', '\'', '&')
+
+# This is a transformation of our generated markup, not an HTML sanitizer.
+# Templates and CommonMark both emit exactly <pre><code[ class="language-X"]>;
+# code text has already escaped '<', '>', '&', and attribute delimiters. Authored
+# raw HTML is rejected before rendering, and inline <code> is deliberately ignored.
+# Split only those complete generated nodes, retaining every surrounding byte.
+function highlight-html-code string throws throwable; source ref string, highlighter ref example-highlighter
+    parts = source.split; '<pre><code'
+    output = instance prose-buffer;
+    output.append; parts[0]
+    for index in (range; 1, parts.length)
+        part = parts[index]
+        closed = part.split; '</code></pre>'
+        opening = closed[0].split; '>'
+        if closed.length < 2 or opening.length != 2
+            output.append; '<pre><code'
+            output.append; part
+            continue
+        attributes = opening[0]
+        language string = ''
+        if attributes != ''
+            code-label = attributes.split; '"'
+            if code-label.length != 3 or code-label[0] != ' class=' or code-label[2] != '' or not (code-label[1].contains.start; 'language-')
+                output.append; '<pre><code'
+                output.append; part
+                continue
+            language = html-code-text; (code-label[1].trim.start; 'language-')
+        decoded = html-code-text; opening[1]
+        output.append; (highlighter.highlight; language, decoded)
+        for tail-index in (range; 1, closed.length)
+            if tail-index > 1
+                output.append; '</code></pre>'
+            output.append; closed[tail-index]
+    return output.text;
