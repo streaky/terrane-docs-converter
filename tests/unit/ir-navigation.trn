@@ -17,19 +17,19 @@ function expect-navigation-error none throws test-failure; navigation string, ex
 
 
 function test-navigation-rejects-non-increasing-number none throws test-failure;
-    expect-navigation-error; 'format: 1\ntitle: Book\npublication: {id: tutorial, kind: book}\nnavigation:\n  - group: Chapters\n    numbering: decimal\n    children:\n      - number: 3\n        planned: {id: book.three, kind: chapter, title: Three, contents: []}\n      - number: 2\n        planned: {id: book.two, kind: chapter, title: Two, contents: []}\n', '.number: expected strictly increasing'
+    expect-navigation-error; "format: 1\ntitle: Book\npublication: {{id: tutorial, kind: book}}\nnavigation:\n  - group: Chapters\n    numbering: decimal\n    children:\n      - number: 3\n        planned: {{id: book.three, kind: chapter, title: Three, contents: []}}\n      - number: 2\n        planned: {{id: book.two, kind: chapter, title: Two, contents: []}}\n", '.number: expected strictly increasing'
     return none
 
 function test-navigation-rejects-implicit-markdown-fallback none throws test-failure;
-    expect-navigation-error; 'format: 1\ntitle: Book\npublication: {id: tutorial, kind: book}\nnavigation:\n  - group: Chapters\n    numbering: decimal\n    children:\n      - number: 1\n        source: records/one.txt\n        contents: []\n', '.source: expected explicit .yaml or .md'
+    expect-navigation-error; "format: 1\ntitle: Book\npublication: {{id: tutorial, kind: book}}\nnavigation:\n  - group: Chapters\n    numbering: decimal\n    children:\n      - number: 1\n        source: records/one.txt\n        contents: []\n", '.source: expected explicit .yaml or .md'
     return none
 
 function test-navigation-rejects-yaml-title-override none throws test-failure;
-    expect-navigation-error; 'format: 1\ntitle: Book\npublication: {id: tutorial, kind: book}\nnavigation:\n  - group: Chapters\n    numbering: decimal\n    children:\n      - number: 1\n        source: records/one.yaml\n        title: Override\n        contents: []\n', 'YAML source identity and title'
+    expect-navigation-error; "format: 1\ntitle: Book\npublication: {{id: tutorial, kind: book}}\nnavigation:\n  - group: Chapters\n    numbering: decimal\n    children:\n      - number: 1\n        source: records/one.yaml\n        title: Override\n        contents: []\n", 'YAML source identity and title'
     return none
 
 function test-ir-block-boolean-kind-is-strict none throws test-failure;
-    parsed = parse-yaml; 'type: table\nshow-header: "true"\ncolumns: [{id: value, title: Value, cell: text}]\nrows: [{value: text}]\n', (default-yaml-options;)
+    parsed = parse-yaml; "type: table\nshow-header: \"true\"\ncolumns: [{{id: value, title: Value, cell: text}}]\nrows: [{{value: text}}]\n", (default-yaml-options;)
     deny; parsed.failed
     caught bool = false
     try

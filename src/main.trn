@@ -72,7 +72,7 @@ public class pdf-converter
         return written
 
 function fail; message string
-    diagnostic = 'docs-converter: ' + message + '\n'
+    diagnostic = 'docs-converter: ' + message + "\n"
     errors = stderr;
     errors.write-all; (diagnostic.encode; utf8)
     exit; (make-exit-status; 1)

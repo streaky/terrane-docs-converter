@@ -19,7 +19,7 @@ function expect-prose-error none throws test-failure; source string
     return none
 
 function test-strict-prose-rejects-structural-and-unsafe-content none throws test-failure;
-    for source in (list; '# heading', '~~~text\nsource\n~~~', '<script>alert(1)</script>', '[bad](javascript:alert(1))', '![image](asset.png)', '| A | B |\n|---|---|\n|x|y|')
+    for source in (list; '# heading', "~~~text\nsource\n~~~", '<script>alert(1)</script>', '[bad](javascript:alert(1))', '![image](asset.png)', "| A | B |\n|---|---|\n|x|y|")
         expect-prose-error; source
     return none
 
@@ -38,7 +38,7 @@ function test-exercise-fences-do-not-resolve-code-references none throws throwab
     document = instance semantic-document; 'Publication', 'reference', 'reference', 'guide'
     document.registry.append; record
     document.records.append; record
-    rendered = render-prose; document, record, '~~~text\n[[missing]]\n~~~\n\n[[guide]]', true, true
+    rendered = render-prose; document, record, "~~~text\n[[missing]]\n~~~\n\n[[guide]]", true, true
     assert; (rendered.contains; '<code class="language-text">[[missing]]')
     assert; (rendered.contains; '<a href="#guide">Guide</a>')
     return none

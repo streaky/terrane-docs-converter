@@ -18,11 +18,11 @@ function expect-ir-error none throws test-failure; source string, expected-locat
     return none
 
 function test-ir-record-rejects-unknown-format-version none throws test-failure;
-    expect-ir-error; 'format: 2\nid: sample.record\nkind: topic\ndocumentation: {sections: []}\n', 'record.format'
+    expect-ir-error; "format: 2\nid: sample.record\nkind: topic\ndocumentation: {{sections: []}}\n", 'record.format'
     return none
 
 function test-ir-block-rejects-unknown-type none throws test-failure;
-    parsed = parse-yaml; 'type: widget\n', (default-yaml-options;)
+    parsed = parse-yaml; "type: widget\n", (default-yaml-options;)
     deny; parsed.failed
     caught bool = false
     try
@@ -34,7 +34,7 @@ function test-ir-block-rejects-unknown-type none throws test-failure;
     return none
 
 function test-ir-block-rejects-invalid-table-shape none throws test-failure;
-    parsed = parse-yaml; 'type: table\nid: sample-table\ntitle: Sample\nshow-header: true\ncolumns: []\nrows: [{}]\n', (default-yaml-options;)
+    parsed = parse-yaml; "type: table\nid: sample-table\ntitle: Sample\nshow-header: true\ncolumns: []\nrows: [{{}}]\n", (default-yaml-options;)
     deny; parsed.failed
     caught bool = false
     try
@@ -47,15 +47,15 @@ function test-ir-block-rejects-invalid-table-shape none throws test-failure;
 
 
 function test-ir-record-rejects-unknown-top-level-field none throws test-failure;
-    expect-ir-error; 'format: 1\nid: sample.record\nkind: topic\nunexpected: true\ndocumentation: {sections: []}\n', 'record.unexpected'
+    expect-ir-error; "format: 1\nid: sample.record\nkind: topic\nunexpected: true\ndocumentation: {{sections: []}}\n", 'record.unexpected'
     return none
 
 function test-ir-record-rejects-duplicate-local-section-identities none throws test-failure;
-    expect-ir-error; 'format: 1\nid: sample.record\nkind: topic\ndocumentation:\n  sections:\n    - {id: same, title: First}\n    - {id: same, title: Second}\n', '.id: duplicate section id'
+    expect-ir-error; "format: 1\nid: sample.record\nkind: topic\ndocumentation:\n  sections:\n    - {{id: same, title: First}}\n    - {{id: same, title: Second}}\n", '.id: duplicate section id'
     return none
 
 function test-page-break-rejects-prose-and-nonstring-identity none throws test-failure;
-    for source in (list; 'type: page-break\nmarkdown: not prose', 'type: page-break\nid: 42')
+    for source in (list; "type: page-break\nmarkdown: not prose", "type: page-break\nid: 42")
         parsed = parse-yaml; source, (default-yaml-options;)
         caught bool = false
         try
@@ -67,10 +67,10 @@ function test-page-break-rejects-prose-and-nonstring-identity none throws test-f
     return none
 
 function test-diagram-requires-accessible-alt-and-source none throws test-failure;
-    expect-ir-block-error; 'type: diagram\nstyle: styles/editorial-light.yaml\nsource: diagrams/pipeline.yaml\n', '.alt'
-    expect-ir-block-error; 'type: diagram\nalt: " "\nstyle: styles/editorial-light.yaml\nsource: diagrams/pipeline.yaml\n', '.alt'
-    expect-ir-block-error; 'type: diagram\nalt: A rendering pipeline\nstyle: styles/editorial-light.yaml\nsource: []\n', '.source'
-    expect-ir-block-error; 'type: diagram\nalt: A rendering pipeline\nstyle: styles/editorial-light.yaml\nsource: diagrams/pipeline.yaml\ndata: ignored\n', '.data'
+    expect-ir-block-error; "type: diagram\nstyle: styles/editorial-light.yaml\nsource: diagrams/pipeline.yaml\n", '.alt'
+    expect-ir-block-error; "type: diagram\nalt: \" \"\nstyle: styles/editorial-light.yaml\nsource: diagrams/pipeline.yaml\n", '.alt'
+    expect-ir-block-error; "type: diagram\nalt: A rendering pipeline\nstyle: styles/editorial-light.yaml\nsource: []\n", '.source'
+    expect-ir-block-error; "type: diagram\nalt: A rendering pipeline\nstyle: styles/editorial-light.yaml\nsource: diagrams/pipeline.yaml\ndata: ignored\n", '.data'
     return none
 
 function expect-ir-block-error none throws test-failure; source string, expected-location string
@@ -95,3 +95,4 @@ function test-diagram-description-ref-allows-contained-parent-reference none thr
         caught = true
     assert; caught
     return none
+

@@ -220,7 +220,7 @@ function template-blocks block-template-context throws throwable; document ref s
         else if block.kind == 'admonition'
             fields.set; 'kind-label', (text-value; (admonition-label; (document-text; block.ir, 'kind')))
             admonition-lines list of template-value = list;
-            for line in ((render-prose; document, record, body, false).split; '\n')
+            for line in ((render-prose; document, record, body, false).split; "\n")
                 admonition-lines.append; (text-value; line)
             fields.set; 'lines', (list-value; admonition-lines)
         else if block.kind == 'image'

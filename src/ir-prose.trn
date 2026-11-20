@@ -107,7 +107,7 @@ function linked-prose string throws throwable; document ref semantic-document, r
                 link-text = delimiter + ' ' + destination.display-label + ' ' + delimiter
             if separator >= 0
                 link-text = text-fragment; raw, separator + 1, end
-                if (link-text.contains; '[') or (link-text.contains; ']') or (link-text.contains; '\n')
+                if (link-text.contains; '[') or (link-text.contains; ']') or (link-text.contains; "\n")
                     throw ir-error; (record.id + ': invalid manual-reference label')
             if not validating
                 output.copy; raw, copied, index

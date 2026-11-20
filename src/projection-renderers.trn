@@ -74,5 +74,5 @@ public class json-renderer implements document-renderer
                 registry.append; ('{"id":' + (json-string; entry.id) + ',"publication":' + (json-string; entry.publication-id) + ',"source":' + (json-string; entry.source-path) + ',"ir":' + entry.ir-json + '}')
                 emitted = emitted + 1
         registry.append; ']'
-        result.content = '{"format":1,"title":' + (json-string; document.title) + ',"publication":{"id":' + (json-string; document.publication-id) + ',"kind":' + (json-string; document.publication-kind) + '},"landing":' + (json-string; document.landing) + ',"imports":' + (json-string-list; document.imports) + ',"manifest":' + document.ir.encoded + ',"records":' + records + ',"registry":' + (registry.text;) + '}\n'
+        result.content = '{"format":1,"title":' + (json-string; document.title) + ',"publication":{"id":' + (json-string; document.publication-id) + ',"kind":' + (json-string; document.publication-kind) + '},"landing":' + (json-string; document.landing) + ',"imports":' + (json-string-list; document.imports) + ',"manifest":' + document.ir.encoded + ',"records":' + records + ',"registry":' + (registry.text;) + "}}\n"
         return result

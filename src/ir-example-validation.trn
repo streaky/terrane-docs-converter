@@ -18,8 +18,8 @@ function positive-ir-integer int throws ir-error; value document-value, location
 function source-line-count int; source string
     if source == ''
         return 0
-    count = (source.find.count; '\n') + 1
-    if source.contains.end; '\n'
+    count = (source.find.count; "\n") + 1
+    if source.contains.end; "\n"
         count = count - 1
     return count
 

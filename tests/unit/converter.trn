@@ -32,8 +32,8 @@ function test-markdown-renderer-preserves-example-contract none throws test-fail
     renderer = instance markdown-renderer; (instance plain-example-highlighter;)
     result = renderer.render; document
     deny; result.failed
-    assert; (result.content.contains; '```terrane\nprint; \'hello\'\n```')
-    assert; (result.content.contains; '```text\nhello\n```')
+    assert; (result.content.contains; "```terrane\nprint; 'hello'\n```")
+    assert; (result.content.contains; "```text\nhello\n```")
     return none
 
 function test-html-renderer-preserves-semantic-structure none throws test-failure;
@@ -60,7 +60,7 @@ function test-html-renderer-preserves-semantic-structure none throws test-failur
     return none
 
 function test-yaml-projection-preserves-string-metadata none throws throwable;
-    parsed = parse-yaml; 'id: chapter.one\nkind: chapter\ndocumentation:\n  title: First\n  notes: [Keep this note]\n  see-also: [chapter.two]\n  blocks:\n    - type: rule\n      id: rule.example\n      level: must\n      markdown: Body\n      evidence: [example.one]\n', (default-yaml-options;)
+    parsed = parse-yaml; "id: chapter.one\nkind: chapter\ndocumentation:\n  title: First\n  notes: [Keep this note]\n  see-also: [chapter.two]\n  blocks:\n    - type: rule\n      id: rule.example\n      level: must\n      markdown: Body\n      evidence: [example.one]\n", (default-yaml-options;)
     deny; parsed.failed
     record = project-record; parsed.value, '1'
     assert-equal-string; record.blocks[0].evidence[0], 'example.one'
@@ -95,3 +95,4 @@ function test-renderers-preserve-literals-and-escape-html none throws test-failu
     assert; (rendered-markdown.content.contains; 'print; \'<tag>&{{title}}\'')
     assert; (rendered-markdown.content.contains; '<script>response</script>')
     return none
+

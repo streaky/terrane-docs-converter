@@ -149,14 +149,14 @@ function validate-ir-block none throws ir-error; value ref document-value, locat
                 if not matched
                     throw ir-error; (row-location + '.' + key + ': unknown column')
                 entry-index = entry-index + 1
-            column-index int = 0
-            while column-index < (columns.length;)
-                column = (columns.item; column-index).value
+            required-column-index int = 0
+            while required-column-index < (columns.length;)
+                column = (columns.item; required-column-index).value
                 id-field = column.field; 'id'
                 cell-field = row.field; id-field.value.scalar
                 if cell-field.failed
                     throw ir-error; (row-location + '.' + id-field.value.scalar + ': required cell is missing')
-                column-index = column-index + 1
+                required-column-index = required-column-index + 1
     else if kind == 'rule'
         for key in (list; 'id', 'level', 'since', 'evidence', 'markdown')
             allowed.append; key

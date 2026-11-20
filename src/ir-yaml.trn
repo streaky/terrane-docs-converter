@@ -4,7 +4,7 @@ function validate-yaml-source none throws ir-error; source string
     block-indent int = -1
     line-number int = 0
     quote int = 0
-    for line in (source.split; '\n')
+    for line in (source.split; "\n")
         line-number = line-number + 1
         raw = line.encode; utf8
         indent int = 0
