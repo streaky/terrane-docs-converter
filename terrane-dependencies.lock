@@ -906,6 +906,7 @@ dependencies = [
  "crossbeam-channel",
  "crypto-common",
  "digest",
+ "generic-array",
  "headless_chrome",
  "markdown",
  "ppv-lite86",
@@ -914,6 +915,7 @@ dependencies = [
  "sha2",
  "tempfile",
  "tokio",
+ "typenum",
  "url",
 ]
 
