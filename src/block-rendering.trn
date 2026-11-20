@@ -74,6 +74,7 @@ function admonition-label string; kind string
 function entity-index-results list of template-value throws throwable; document ref semantic-document, block ref document-value
     query = document-field; block, 'query'
     owner = document-text; query, 'owner'
+    namespace-id = document-text; query, 'namespace'
     kinds = document-string-items; (document-field; query, 'kinds')
     statuses = document-string-items; (document-field; query, 'statuses')
     sort-mode = document-text; block, 'sort', 'symbol'
@@ -84,6 +85,8 @@ function entity-index-results list of template-value throws throwable; document 
         lifecycle = document-field; candidate.ir, 'lifecycle'
         status = document-text; lifecycle, 'status'
         keep = surface.kind == 'map' and (owner == '' or (document-text; surface, 'owner') == owner)
+        if namespace-id != '' and (document-text; surface, 'namespace') != namespace-id
+            keep = false
         if kinds.length > 0 and not (contains-id; kinds, candidate.kind)
             keep = false
         if statuses.length > 0 and not (contains-id; statuses, status)

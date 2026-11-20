@@ -283,8 +283,11 @@ function validate-ir-block none throws ir-error; value ref document-value, locat
         optional-kind; value, 'layout', 'string', location
         query = document-field; value, 'query'
         if query.kind == 'map'
-            reject-unknown; query, (list; 'owner', 'kinds', 'statuses'), location + '.query'
+            reject-unknown; query, (list; 'namespace', 'owner', 'kinds', 'statuses'), location + '.query'
             optional-kind; query, 'owner', 'string', location + '.query'
+            optional-kind; query, 'namespace', 'string', location + '.query'
+            if (query.field; 'namespace').value.kind == 'string' and (document-text; query, 'namespace') == ''
+                throw ir-error; (location + '.query.namespace: expected a nonempty namespace record ID')
             for name in (list; 'kinds', 'statuses')
                 values = document-field; query, name
                 if values.kind != 'none'

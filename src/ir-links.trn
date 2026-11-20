@@ -18,6 +18,9 @@ function local-anchor string; record ref semantic-record, id string
         return id
     return record.id + ':' + id
 
+function signature-local-id string; signature ref document-value
+    return 'signature-' + (document-text; signature, 'id')
+
 function block-anchor string; record ref semantic-record, block ref semantic-block
     if block.id == ''
         return ''
@@ -76,6 +79,15 @@ function find-reference reference-destination throws ir-error; document ref sema
                         destination.display-label = local
                         return destination
                     index = index + 1
+            surface = document-field; page.ir, 'surface'
+            signatures = document-field; surface, 'signatures'
+            for index in (range; 0, (signatures.length;))
+                signature = (signatures.item; index).value
+                if (signature-local-id; signature) == local
+                    destination.anchor = local-anchor; page, local
+                    destination.display-label = document-text; signature, 'display'
+                    destination.code-label = true
+                    return destination
             throw ir-error; (current.id + ': unresolved local reference ' + target)
         if local == ''
             for block in (record-blocks; page)
@@ -165,6 +177,11 @@ function validate-publication-graph none throws throwable; document ref semantic
                 image-data-url; record, (document-text; block.ir, 'asset')
             else if block.kind == 'diagram'
                 validate-block-diagram; record, block.ir
+            else if block.kind == 'entity-index'
+                query = document-field; block.ir, 'query'
+                namespace-id = document-text; query, 'namespace'
+                if namespace-id != ''
+                    find-reference; document, record, namespace-id
             annotations = document-field; block.ir, 'annotations'
             index int = 0
             while index < (annotations.length;)
@@ -175,6 +192,14 @@ function validate-publication-graph none throws throwable; document ref semantic
                 index = index + 1
         documentation = document-field; record.ir, 'documentation'
         surface = document-field; record.ir, 'surface'
+        signatures = document-field; surface, 'signatures'
+        for index in (range; 0, (signatures.length;))
+            signature = (signatures.item; index).value
+            if (document-text; signature, 'id') == ''
+                throw ir-error; (record.id + ': signature requires a nonempty ID')
+            signature-id = signature-local-id; signature
+            register-local; locals, signature-id, record.id
+            locals.append; signature-id
         validate-prose-fields; document, record, documentation
         validate-surface-references; document, record, surface
         security = document-field; record.ir, 'security'

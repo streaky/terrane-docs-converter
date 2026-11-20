@@ -18,7 +18,7 @@ function typed-display string; value document-value
 
 function callable-context template-value throws throwable; document ref semantic-document, record ref semantic-record, signature ref document-value, documentation ref document-value, html bool
     fields map of string, template-value = map;
-    fields.set; 'id', (text-value; (local-anchor; record, ('signature-' + (document-text; signature, 'id'))))
+    fields.set; 'id', (text-value; (local-anchor; record, (signature-local-id; signature)))
     fields.set; 'display', (text-value; (document-text; signature, 'display'))
     fields.set; 'form', (text-value; (document-text; signature, 'form'))
     fields.set; 'summary', (text-value; (render-prose; document, record, (document-text; documentation, 'summary'), html))
