@@ -1,15 +1,48 @@
 namespace docs-converter
 
 from /core/collections import list
-from /core/documents/json import parse-json, default-json-options
+from /core/filesystem import filesystem-capability, filesystem-list-directory, filesystem-symlink-metadata
+from /core/filesystem/paths import path, join-path, path-extension
 
 function authored-record-paths list of string throws ir-error; root string
-    encoded string = rust
-        crate::record_sources::discover_json(&root)
-    parsed = parse-json; encoded, (default-json-options;)
-    if parsed.failed
-        throw ir-error; ('record discovery produced invalid JSON: ' + parsed.message)
-    error = document-text; parsed.value, 'error'
-    if error != ''
-        throw ir-error; (root + ': ' + error)
-    return document-string-items; (document-field; parsed.value, 'paths')
+    authority = filesystem-capability;
+    root-path = instance path; root
+    records = join-path; root-path, (instance path; 'records')
+    metadata = filesystem-symlink-metadata; authority, records
+    sources list of string = list;
+    if metadata.failed
+        if metadata.error-kind == 'not-found'
+            return sources
+        throw ir-error; (records.text + ': ' + metadata.message)
+    if metadata.kind != 'directory'
+        throw ir-error; (records.text + ': records must be a real directory')
+
+    pending list of string = list; 'records'
+    count int = 1
+    while count > 0
+        count = count - 1
+        current = pending[count]
+        directory = join-path; root-path, (instance path; current)
+        listing = filesystem-list-directory; authority, directory, 65536
+        if listing.failed
+            throw ir-error; (directory.text + ': ' + listing.message)
+        for name in listing.entries
+            relative = current + '/' + name
+            target = join-path; root-path, (instance path; relative)
+            entry = filesystem-symlink-metadata; authority, target
+            if entry.failed
+                throw ir-error; (target.text + ': ' + entry.message)
+            if entry.kind == 'symlink'
+                throw ir-error; ('symbolic links are not allowed in authored records: ' + target.text)
+            if entry.kind == 'directory'
+                if count < pending.length
+                    pending.set; count, relative
+                else
+                    pending.append; relative
+                count = count + 1
+            else if entry.kind == 'regular-file'
+                extension = path-extension; (instance path; name)
+                if extension == 'yaml' or extension == 'yml'
+                    sources.append; relative
+    sources.sort;
+    return sources

@@ -1,46 +1,29 @@
 namespace docs-converter
 
-from /core/collections import range
+from /core/collections import list, range
 from /core/documents import document-value
-from /core/documents/json import parse-json, default-json-options
 from /core/errors import throwable
 
-function legacy-offset int throws throwable; value document-value, maximum int, location string
-    if value.kind != 'integer'
-        throw ir-error; (location + ': AST offset must be an integer')
-    result int = 0
-    for byte in (value.scalar.encode; utf8)
-        if byte < 48 or byte > 57 or result > maximum / 10
-            throw ir-error; (location + ': invalid AST byte offset')
-        result = result * 10 + (byte - 48)
-        if result > maximum
-            throw ir-error; (location + ': AST byte offset exceeds source length')
-    return result
-
-function legacy-markdown-slice string throws throwable; raw ref bytes, images document-value, start int, end int, record ref semantic-record
+function legacy-markdown-slice string throws throwable; raw ref bytes, images ref (list of markdown-image), start int, end int, record ref semantic-record
     output = instance prose-buffer;
     cursor = start
-    for index in (range; 0, (images.length;))
-        image = (images.item; index).value
-        image-start = legacy-offset; (document-field; image, 'start'), raw.length, record.source-path
-        image-end = legacy-offset; (document-field; image, 'end'), raw.length, record.source-path
+    for image in images
+        image-start = image.start
+        image-end = image.end
         if image-start >= start and image-end <= end
             if image-start < cursor
                 throw ir-error; (record.source-path + ': overlapping Markdown image positions')
             output.copy; raw, cursor, image-start
-            alt = document-text; image, 'alt'
-            if (alt.trim;) == ''
+            if (image.alt.trim;) == ''
                 throw ir-error; (record.source-path + ': Markdown images require meaningful alternative text')
-            url = document-text; image, 'url'
-            data-url = legacy-image-data-url; record, url
+            data-url = legacy-image-data-url; record, image.url
             output.append; '!['
-            output.append; (alt.replace; (list; '\\', '[', ']'), (list; '\\\\', '\\[', '\\]'))
+            output.append; (image.alt.replace; (list; '\\', '[', ']'), (list; '\\\\', '\\[', '\\]'))
             output.append; ']('
             output.append; data-url
-            image-title = document-text; image, 'title'
-            if image-title != ''
+            if image.title != ''
                 output.append; ' "'
-                output.append; (image-title.replace; (list; '\\', '"'), (list; '\\\\', '\\"'))
+                output.append; (image.title.replace; (list; '\\', '"'), (list; '\\\\', '\\"'))
                 output.append; '"'
             output.append; ')'
             cursor = image-end
@@ -53,54 +36,50 @@ function markdown-record semantic-record throws throwable; root string, source s
         crate::markdown_policy::legacy_problem(&markdown)
     if problem != ''
         throw ir-error; (source + ': ' + problem)
-    metadata-string string = rust
-        crate::markdown_policy::ast_metadata(&markdown)
-    parsed-metadata = parse-json; metadata-string, (default-json-options;)
-    if parsed-metadata.failed
-        throw ir-error; (source + ': unable to inspect Markdown AST: ' + parsed-metadata.message)
-    headings = document-field; parsed-metadata.value, 'headings'
-    images = document-field; parsed-metadata.value, 'images'
-    heading-count = headings.length;
+    metadata = markdown-positions; markdown
+    headings = ref metadata.headings
+    images = ref metadata.images
+    heading-count = headings.length
     expected-h1 string = title
     if number != ''
         expected-h1 = number + '. ' + title
     if heading-count == 0
         throw ir-error; (source + ': missing level-one title')
-    first = (headings.item; 0).value
-    actual-h1 = document-text; first, 'text'
-    if (document-text; first, 'level') != '1' or actual-h1 != expected-h1
+    first = ref headings[0]
+    actual-h1 = first.text
+    if first.level != 1 or actual-h1 != expected-h1
         throw ir-error; (source + ': H1 does not match navigation number/title')
     record = instance semantic-record; id, kind, title, '', number
     record.source-root = root
     record.source-path = source
     expected-index int = 0
     raw = markdown.encode; utf8
-    preface-start = legacy-offset; (document-field; first, 'end'), raw.length, source
+    preface-start = first.end
     preface-end int = raw.length
     for heading-index in (range; 1, heading-count)
-        candidate = (headings.item; heading-index).value
-        if (document-text; candidate, 'level') == '1'
+        candidate = ref headings[heading-index]
+        if candidate.level == 1
             throw ir-error; (source + ': a page contains exactly one H1')
-        if (document-text; candidate, 'level') == '2' and preface-end == raw.length
-            preface-end = legacy-offset; (document-field; candidate, 'start'), raw.length, source
+        if candidate.level == 2 and preface-end == raw.length
+            preface-end = candidate.start
     record.blocks.append; (instance semantic-block; 'markdown', '', '', '', (legacy-markdown-slice; raw, images, preface-start, preface-end, record), '', '')
     for index in (range; 1, heading-count)
-        heading = (headings.item; index).value
-        if (document-text; heading, 'level') == '2'
+        heading = ref headings[index]
+        if heading.level == 2
             if expected-index >= (contents.length;)
-                throw ir-error; (source + ': unexpected H2 heading ' + (document-text; heading, 'text'))
+                throw ir-error; (source + ': unexpected H2 heading ' + heading.text)
             content = (contents.item; expected-index).value
             section-id = document-text; content, 'section'
             section-title = document-text; content, 'title'
-            if (document-text; heading, 'text') != section-title
+            if heading.text != section-title
                 throw ir-error; (source + ': H2 heading does not match contents: ' + section-id)
-            start = legacy-offset; (document-field; heading, 'end'), raw.length, source
+            start = heading.end
             end int = raw.length
             next-index = index + 1
             while next-index < heading-count
-                next-heading = (headings.item; next-index).value
-                if (document-text; next-heading, 'level') == '2'
-                    end = legacy-offset; (document-field; next-heading, 'start'), raw.length, source
+                next-heading = ref headings[next-index]
+                if next-heading.level == 2
+                    end = next-heading.start
                     next-index = heading-count
                 else
                     next-index = next-index + 1

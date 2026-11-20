@@ -1,0 +1,33 @@
+namespace docs-converter
+
+from /core/filesystem import
+    filesystem-capability, filesystem-create-directories, filesystem-create-symlink, filesystem-write-atomic
+from /core/filesystem/paths import path
+from /core/testing import assert-equal-bool, assert-equal-int, assert-equal-string, fail as test-fail
+from /deps/tempfile import tempdir
+
+function test-record-discovery-sorts-and-rejects-symlinks;
+    temporary = tempdir;
+    root = temporary-directory-path; temporary
+    missing = authored-record-paths; root
+    assert-equal-int; missing.length, 0
+
+    authority = filesystem-capability;
+    nested = filesystem-create-directories; authority, (instance path; (root + '/records/nested'))
+    assert-equal-bool; nested.failed, false
+    last = filesystem-write-atomic; authority, (instance path; (root + '/records/z.yaml')), b''
+    first = filesystem-write-atomic; authority, (instance path; (root + '/records/nested/a.yml')), b''
+    ignored = filesystem-write-atomic; authority, (instance path; (root + '/records/.yaml')), b''
+    assert-equal-bool; last.failed or first.failed or ignored.failed, false
+    records = authored-record-paths; root
+    assert-equal-int; records.length, 2
+    assert-equal-string; records[0], 'records/nested/a.yml'
+    assert-equal-string; records[1], 'records/z.yaml'
+
+    linked = filesystem-create-symlink; authority, (instance path; 'nested'), (instance path; (root + '/records/linked'))
+    assert-equal-bool; linked.failed, false
+    try
+        _ = authored-record-paths; root
+        test-fail; 'record discovery accepted a symlink to a directory'
+    catch ir-error as failure
+        assert-equal-bool; (failure.message.contains; 'symbolic links are not allowed'), true

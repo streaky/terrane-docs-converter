@@ -4,7 +4,32 @@ from /core/collections import list, range
 from /core/codecs import bytes-from-octets
 from /core/errors import throwable
 from /core/documents import document-value
-from /core/documents/json import parse-json, default-json-options
+
+class markdown-code-range
+    start int = 0
+    end int = 0
+
+class markdown-heading
+    level int = 0
+    text string = ''
+    start int = 0
+    end int = 0
+
+class markdown-image
+    start int = 0
+    end int = 0
+    url string = ''
+    alt string = ''
+    title string = ''
+
+class markdown-metadata
+    code list of markdown-code-range
+    headings list of markdown-heading
+    images list of markdown-image
+
+function markdown-positions markdown-metadata; source ref string
+    return rust
+        crate::markdown_policy::ast_metadata(source)
 
 class prose-buffer
     octets list of uint8
@@ -43,12 +68,8 @@ function linked-prose string throws throwable; document ref semantic-document, r
     if not legacy and (validating or not document.validated)
         validate-markdown-prose; source, record.id, allow-code
     raw = source.encode; utf8
-    encoded string = rust
-        crate::markdown_policy::ast_metadata(&source)
-    parsed = parse-json; encoded, (default-json-options;)
-    if parsed.failed
-        throw ir-error; (record.id + ': unable to inspect Markdown positions')
-    ranges = document-field; parsed.value, 'code'
+    metadata = markdown-positions; source
+    ranges = ref metadata.code
     range-index int = 0
     range-start int = raw.length
     range-end int = raw.length
@@ -56,12 +77,12 @@ function linked-prose string throws throwable; document ref semantic-document, r
     index int = 0
     copied int = 0
     while index < raw.length
-        if range-index < (ranges.length;) and index >= range-end
+        if range-index < ranges.length and index >= range-end
             range-index = range-index + 1
-        if range-index < (ranges.length;) and (range-start == raw.length or index >= range-end)
-            current-range = (ranges.item; range-index).value
-            range-start = legacy-offset; (current-range.item; 0).value, raw.length, record.id
-            range-end = legacy-offset; (current-range.item; 1).value, raw.length, record.id
+        if range-index < ranges.length and (range-start == raw.length or index >= range-end)
+            current-range = ref ranges[range-index]
+            range-start = current-range.start
+            range-end = current-range.end
         if index >= range-start and index < range-end
             index = range-end
         else if raw[index] == 92 and index + 1 < raw.length

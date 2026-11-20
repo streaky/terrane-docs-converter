@@ -3,7 +3,7 @@ namespace docs-converter
 from /core/collections import list, range
 from /core/documents import document-value
 from /core/errors import throwable
-from /core/filesystem import filesystem-capability, filesystem-write-atomic
+from /core/filesystem import filesystem-capability, filesystem-create-directories, filesystem-write-atomic
 from /core/filesystem/paths import path-parent, join-path, normalise-path, path
 from /deps/tempfile import tempdir, TempDir as temporary-directory
 from /streaky/diagrams import parse-style, validate-diagram, render-svg, render-png
@@ -43,10 +43,10 @@ function prepare-diagram-directory string throws throwable; record ref semantic-
     directory = (join-path; (instance path; staging), (instance path; base)).text
     # Package validation/rendering reads description_ref itself. Give it only private
     # copies loaded through publication handles, never access to the publication tree.
-    failure string = rust
-        std::fs::create_dir_all(&directory).err().map(|error| error.to_string()).unwrap_or_default()
-    if failure != ''
-        throw ir-error; ('cannot stage diagram inputs: ' + failure)
+    authority = filesystem-capability;
+    prepared = filesystem-create-directories; authority, (instance path; directory)
+    if prepared.failed
+        throw ir-error; ('cannot stage diagram inputs: ' + prepared.message)
     for collection in (list; 'groups', 'nodes', 'edges', 'annotations', 'bands', 'notes', 'legend')
         records = document-field; value, collection
         for index in (range; 0, (records.length;))
@@ -59,11 +59,11 @@ function prepare-diagram-directory string throws throwable; record ref semantic-
                     relative = diagram-reference-path; base, reference.scalar
                     content = publication-bytes; record.source-root, relative, 4194304
                     target = (join-path; (instance path; staging), (instance path; relative)).text
-                    reference-failure string = rust
-                        std::fs::create_dir_all(std::path::Path::new(&target).parent().unwrap()).err().map(|error| error.to_string()).unwrap_or_default()
-                    if reference-failure != ''
-                        throw ir-error; ('cannot stage diagram description: ' + reference-failure)
-                    saved = filesystem-write-atomic; (filesystem-capability;), (instance path; target), content
+                    parent = path-parent; (instance path; target)
+                    prepared = filesystem-create-directories; authority, parent
+                    if prepared.failed
+                        throw ir-error; ('cannot stage diagram description: ' + prepared.message)
+                    saved = filesystem-write-atomic; authority, (instance path; target), content
                     if saved.failed
                         throw ir-error; ('cannot stage diagram description: ' + saved.message)
     return directory

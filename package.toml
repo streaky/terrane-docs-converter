@@ -9,7 +9,6 @@ capabilities = ["filesystem", "process", "threads", "networking", "build"]
 docs-converter = "src"
 
 [rust-modules]
-record_sources = "native/record_sources.rs"
 markdown_policy = "native/markdown_policy.rs"
 
 [terrane-dependencies.streaky.template]

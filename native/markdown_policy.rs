@@ -1,4 +1,6 @@
 use markdown::mdast::Node;
+use crate::{MarkdownCodeRange, MarkdownHeading, MarkdownImage, MarkdownMetadata};
+use terrane_collection_support::List;
 
 fn options() -> markdown::ParseOptions {
     let mut options = markdown::ParseOptions::default();
@@ -83,7 +85,10 @@ pub fn html(source: &str) -> String {
     )
     .expect("validated CommonMark without MDX callbacks cannot fail")
 }
-pub fn ast_metadata(source: &str) -> String {
+
+// Borrowed mdast child traversal and variant payload access keep the native
+// AST here. Only source-owned position records cross back to Terrane.
+pub fn ast_metadata(source: &str) -> MarkdownMetadata {
     fn reference_key(value: &str) -> String {
         value
             .split_whitespace()
@@ -110,90 +115,79 @@ pub fn ast_metadata(source: &str) -> String {
         node: &Node,
         source: &str,
         depth: usize,
-        codes: &mut Vec<(usize, usize)>,
-        headings: &mut Vec<(usize, String, usize, usize)>,
-        images: &mut Vec<(usize, usize, String, String, String)>,
+        codes: &mut Vec<MarkdownCodeRange>,
+        headings: &mut Vec<MarkdownHeading>,
+        images: &mut Vec<MarkdownImage>,
         definitions: &std::collections::HashMap<String, (String, String)>,
     ) {
         match node {
             Node::Code(n) => {
                 if let Some(p) = &n.position {
-                    codes.push((p.start.offset as usize, p.end.offset as usize));
+                    codes.push(MarkdownCodeRange {
+                        start: (p.start.offset as i128).into(),
+                        end: (p.end.offset as i128).into(),
+                    });
                 }
             }
             Node::InlineCode(n) => {
                 if let Some(p) = &n.position {
-                    codes.push((p.start.offset as usize, p.end.offset as usize));
+                    codes.push(MarkdownCodeRange {
+                        start: (p.start.offset as i128).into(),
+                        end: (p.end.offset as i128).into(),
+                    });
                 }
             }
             Node::Heading(n) if depth == 1 => {
                 if let Some(p) = &n.position {
-                    headings.push((
-                        n.depth as usize,
-                        heading_text(source, p.start.offset, p.end.offset),
-                        p.start.offset,
-                        p.end.offset,
-                    ));
+                    headings.push(MarkdownHeading {
+                        level: i64::from(n.depth).into(),
+                        text: heading_text(source, p.start.offset, p.end.offset),
+                        start: (p.start.offset as i128).into(),
+                        end: (p.end.offset as i128).into(),
+                    });
                 }
             }
             Node::Image(n) => {
                 if let Some(p) = &n.position {
-                    images.push((
-                        p.start.offset as usize,
-                        p.end.offset as usize,
-                        n.url.clone(),
-                        n.alt.clone(),
-                        n.title.clone().unwrap_or_default(),
-                    ));
+                    images.push(MarkdownImage {
+                        start: (p.start.offset as i128).into(),
+                        end: (p.end.offset as i128).into(),
+                        url: n.url.clone(),
+                        alt: n.alt.clone(),
+                        title: n.title.clone().unwrap_or_default(),
+                    });
                 }
             }
             Node::ImageReference(n) => {
                 if let Some(p) = &n.position {
-                    let (url, title) = definitions
-                        .get(&reference_key(&n.identifier))
-                        .cloned()
-                        .unwrap_or_default();
-                    images.push((
-                        p.start.offset as usize,
-                        p.end.offset as usize,
+                    let (url, title) = definitions.get(&reference_key(&n.identifier)).cloned().unwrap_or_default();
+                    images.push(MarkdownImage {
+                        start: (p.start.offset as i128).into(),
+                        end: (p.end.offset as i128).into(),
                         url,
-                        n.alt.clone(),
+                        alt: n.alt.clone(),
                         title,
-                    ));
+                    });
                 }
             }
             _ => {}
         }
         if let Some(children) = node.children() {
             for child in children {
-                walk(
-                    child,
-                    source,
-                    depth + 1,
-                    codes,
-                    headings,
-                    images,
-                    definitions,
-                );
+                walk(child, source, depth + 1, codes, headings, images, definitions);
             }
         }
     }
-    let mut codes = Vec::new();
+    let mut code = Vec::new();
     let mut headings = Vec::new();
     let mut images = Vec::new();
     let mut definitions = std::collections::HashMap::new();
     if let Ok(tree) = parse(source) {
-        fn collect(
-            node: &Node,
-            definitions: &mut std::collections::HashMap<String, (String, String)>,
-        ) {
+        fn collect(node: &Node, definitions: &mut std::collections::HashMap<String, (String, String)>) {
             if let Node::Definition(definition) = node {
                 definitions.insert(
                     reference_key(&definition.identifier),
-                    (
-                        definition.url.clone(),
-                        definition.title.clone().unwrap_or_default(),
-                    ),
+                    (definition.url.clone(), definition.title.clone().unwrap_or_default()),
                 );
             }
             if let Some(children) = node.children() {
@@ -203,45 +197,11 @@ pub fn ast_metadata(source: &str) -> String {
             }
         }
         collect(&tree, &mut definitions);
-        walk(
-            &tree,
-            source,
-            0,
-            &mut codes,
-            &mut headings,
-            &mut images,
-            &definitions,
-        );
+        walk(&tree, source, 0, &mut code, &mut headings, &mut images, &definitions);
     }
-    let mut out = String::from("{\"code\":[");
-    for (i, (start, end)) in codes.iter().enumerate() {
-        if i > 0 {
-            out.push(',');
-        }
-        out.push_str(&format!("[{start},{end}]"));
+    MarkdownMetadata {
+        code: List::new(code),
+        headings: List::new(headings),
+        images: List::new(images),
     }
-    out.push_str("],\"headings\":[");
-    for (i, (level, text, start, end)) in headings.iter().enumerate() {
-        if i > 0 {
-            out.push(',');
-        }
-        out.push_str(&format!("{{\"level\":{level},\"text\":"));
-        crate::record_sources::quoted(&mut out, text);
-        out.push_str(&format!(",\"start\":{start},\"end\":{end}}}"));
-    }
-    out.push_str("],\"images\":[");
-    for (i, (start, end, url, alt, title)) in images.iter().enumerate() {
-        if i > 0 {
-            out.push(',');
-        }
-        out.push_str(&format!("{{\"start\":{start},\"end\":{end},\"url\":"));
-        crate::record_sources::quoted(&mut out, url);
-        out.push_str(",\"alt\":");
-        crate::record_sources::quoted(&mut out, alt);
-        out.push_str(",\"title\":");
-        crate::record_sources::quoted(&mut out, title);
-        out.push('}');
-    }
-    out.push_str("]}");
-    out
 }
