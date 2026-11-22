@@ -3,7 +3,7 @@ namespace docs-converter
 from /core/collections import list
 from /core/process import environment-pair, native-text
 from /core/process/child import process-error, process-options, run-process
-from /deps/tempfile import tempdir
+from /core/filesystem import filesystem-capability, filesystem-create-temporary-directory
 from /core/testing import application-artifact, test-arguments, skip, fail as test-fail, assert-equal-string
 from /core/errors import throwable
 
@@ -35,8 +35,8 @@ function test-pdf-preserves-content-and-pagination none throws throwable;
     else
         test-fail; 'end-to-end application artifact was not supplied'
         return none
-    directory = tempdir;
-    root = temporary-directory-path; directory
+    directory = filesystem-create-temporary-directory; (filesystem-capability;)
+    root = (directory.location;).text
     output = root + '/book.pdf'
     problem string = rust
         (|| -> Result<(), Box<dyn std::error::Error>> {

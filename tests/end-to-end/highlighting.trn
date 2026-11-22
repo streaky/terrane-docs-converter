@@ -3,7 +3,7 @@ namespace docs-converter
 from /core/collections import list
 from /core/encodings import utf8
 from /core/process/child import process-capture, run-process
-from /deps/tempfile import tempdir
+from /core/filesystem import filesystem-capability, filesystem-create-temporary-directory
 from /core/testing import application-artifact, test-arguments, fail as test-fail, assert-equal-string
 from /core/errors import throwable
 
@@ -22,8 +22,8 @@ function test-html-highlights-code-safely-with-provisioned-runtime none throws t
     else
         test-fail; 'end-to-end application artifact was not supplied'
         return none
-    directory = tempdir;
-    staging = temporary-directory-path; directory
+    directory = filesystem-create-temporary-directory; (filesystem-capability;)
+    staging = (directory.location;).text
     root = staging + '/manual'
     output = staging + '/guide.html'
     problem string = rust

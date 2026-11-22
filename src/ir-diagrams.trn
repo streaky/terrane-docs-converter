@@ -3,14 +3,10 @@ namespace docs-converter
 from /core/collections import list, range
 from /core/documents import document-value
 from /core/errors import throwable
-from /core/filesystem import filesystem-capability, filesystem-create-directories, filesystem-write-atomic
+from /core/filesystem import
+    filesystem-capability, filesystem-create-directories, filesystem-create-temporary-directory, filesystem-write-atomic
 from /core/filesystem/paths import path-parent, join-path, normalise-path, path
-from /deps/tempfile import tempdir, TempDir as temporary-directory
 from /streaky/diagrams import parse-style, validate-diagram, render-svg, render-png
-
-function temporary-directory-path string; directory ref temporary-directory
-    return rust
-        directory.path().to_string_lossy().into_owned()
 
 function diagram-source document-value throws throwable; record ref semantic-record, block ref document-value
     source = document-field; block, 'source'
@@ -71,8 +67,8 @@ function prepare-diagram-directory string throws throwable; record ref semantic-
 public function validate-block-diagram none throws throwable; record ref semantic-record, block ref document-value
     value = diagram-source; record, block
     diagram-style; record, block
-    staging = tempdir;
-    staging-path = temporary-directory-path; staging
+    staging = filesystem-create-temporary-directory; (filesystem-capability;)
+    staging-path = (staging.location;).text
     directory = prepare-diagram-directory; record, block, value, staging-path
     validate-diagram; value, directory
     return none
@@ -80,15 +76,15 @@ public function validate-block-diagram none throws throwable; record ref semanti
 public function render-block-diagram-svg string throws throwable; record ref semantic-record, block ref document-value
     value = diagram-source; record, block
     style = diagram-style; record, block
-    staging = tempdir;
-    staging-path = temporary-directory-path; staging
+    staging = filesystem-create-temporary-directory; (filesystem-capability;)
+    staging-path = (staging.location;).text
     directory = prepare-diagram-directory; record, block, value, staging-path
     return render-svg; value, style, directory
 
 public function render-block-diagram-png bytes throws throwable; record ref semantic-record, block ref document-value
     value = diagram-source; record, block
     style = diagram-style; record, block
-    staging = tempdir;
-    staging-path = temporary-directory-path; staging
+    staging = filesystem-create-temporary-directory; (filesystem-capability;)
+    staging-path = (staging.location;).text
     directory = prepare-diagram-directory; record, block, value, staging-path
     return render-png; value, style, directory

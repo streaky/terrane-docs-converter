@@ -1,18 +1,18 @@
 namespace docs-converter
 
 from /core/filesystem import
-    filesystem-capability, filesystem-create-directories, filesystem-create-symlink, filesystem-write-atomic
+    filesystem-capability, filesystem-create-directories, filesystem-create-temporary-directory,
+    filesystem-create-symlink, filesystem-write-atomic
 from /core/filesystem/paths import path
 from /core/testing import assert-equal-bool, assert-equal-int, assert-equal-string, fail as test-fail
-from /deps/tempfile import tempdir
 
 function test-record-discovery-sorts-and-rejects-symlinks;
-    temporary = tempdir;
-    root = temporary-directory-path; temporary
+    authority = filesystem-capability;
+    temporary = filesystem-create-temporary-directory; authority
+    root = (temporary.location;).text
     missing = authored-record-paths; root
     assert-equal-int; missing.length, 0
 
-    authority = filesystem-capability;
     nested = filesystem-create-directories; authority, (instance path; (root + '/records/nested'))
     assert-equal-bool; nested.failed, false
     last = filesystem-write-atomic; authority, (instance path; (root + '/records/z.yaml')), b''

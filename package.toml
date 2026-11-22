@@ -29,10 +29,6 @@ args = ["--namespace", "generated/template/docs-converter", "--root", "templates
 declarations = ["/docs-converter::main"]
 
 
-[rust-dependencies.tempfile]
-version = "=3.27.0"
-effects = ["filesystem"]
-
 [rust-dependencies.markdown]
 version = "=1.0.0"
 effects = ["build"]

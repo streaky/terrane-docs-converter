@@ -1,7 +1,7 @@
 namespace docs-converter
 
 from /core/collections import list
-from /deps/tempfile import tempdir
+from /core/filesystem import filesystem-capability, filesystem-create-temporary-directory
 from /core/process/child import process-error, run-process
 from /core/testing import application-artifact, test-arguments, skip, fail as test-fail, assert-equal-string
 from /core/errors import throwable
@@ -30,8 +30,8 @@ function test-diagrams-publish-portable-assets-without-partial-failures none thr
     if pygments-venv == ''
         test-fail; 'diagram HTML regression requires the Pygments venv as test argument 2'
         return none
-    directory = tempdir;
-    staging = temporary-directory-path; directory
+    directory = filesystem-create-temporary-directory; (filesystem-capability;)
+    staging = (directory.location;).text
     root = staging + '/manual'
     output = staging + '/output with spaces'
     html-path = output + '/guide.html'
