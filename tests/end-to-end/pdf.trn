@@ -1,10 +1,11 @@
 namespace docs-converter
 
-from /core/collections import list
+from /core/collections import list, range
+from /core/encodings import utf8
 from /core/process import environment-pair, native-text
 from /core/process/child import process-error, process-options, run-process
 from /core/filesystem import filesystem-capability, filesystem-create-temporary-directory
-from /core/testing import application-artifact, test-arguments, skip, fail as test-fail, assert-equal-string
+from /core/testing import application-artifact, test-arguments, skip, fail as test-fail, test-failure
 from /core/errors import throwable
 
 function test-pdf-preserves-content-and-pagination none throws throwable;
@@ -38,59 +39,9 @@ function test-pdf-preserves-content-and-pagination none throws throwable;
     directory = filesystem-create-temporary-directory; (filesystem-capability;)
     root = (directory.location;).text
     output = root + '/book.pdf'
-    problem string = rust
-        (|| -> Result<(), Box<dyn std::error::Error>> {
-            let directory = std::path::Path::new(&root);
-            std::fs::write(directory.join("manual.yaml"), "format: 1\npublication: {id: regression, kind: book}\ntitle: PDF regression\nlanding: book.regression\nnavigation:\n  - source: page.yaml\n    contents: []\n  - group: Chapters\n    numbering: decimal\n    children:\n      - number: 1\n        source: second.yaml\n        contents: []\n")?;
-            std::fs::write(directory.join("page.yaml"), r#"
-            format: 1
-            id: book.regression
-            kind: chapter
-            lifecycle: {status: current, stability: experimental, since: '0.1', deprecated-since: null, removed-in: null, replacement: null}
-            documentation:
-              status: complete
-              title: PDF regression
-              title-style: text
-              summary: ''
-              blocks:
-                - type: markdown
-                  markdown: BEFORE_NORMAL
-                - type: example
-                  id: command-and-output
-                  language: shell
-                  source: terrane run hello.trn
-                  response: {kind: stdout, language: text, display: shown, content: Hello from Terrane}
-                - type: markdown
-                  markdown: AFTER_RESPONSE_NORMAL
-                - type: page-break
-                  id: after-response
-                - type: example
-                  id: descriptive-name
-                  language: terrane
-                  source: completed-count = 3
-                - type: markdown
-                  markdown: AFTER_CODE_NORMAL
-                - type: example
-                  id: literal-backticks
-                  language: text
-                  source: literal `tick`
-                  response: {kind: text, language: text, display: on-run, content: ON_RUN_VISIBLE}
-                - type: example
-                  language: text
-                  source: hidden response example
-                  response: {kind: text, language: text, display: hidden, content: HIDDEN_RESPONSE_SENTINEL}
-                - type: markdown
-                  markdown: AFTER_LITERAL_NORMAL
-                - type: page-break
-                  id: before-next-chapter
-              sections: []
-              see-also: []
-            provenance: {specification: [], conformance: [], compiler: null}
-            "#)?;
-            std::fs::write(directory.join("second.yaml"), "format: 1\nid: book.second\nkind: chapter\nlifecycle: {status: current, stability: experimental, since: '0.1'}\ndocumentation:\n  status: complete\n  title: Second chapter\n  summary: ''\n  blocks:\n    - {type: markdown, markdown: SECOND_CHAPTER_BODY}\n    - {type: page-break}\n  sections: []\n  see-also: []\nprovenance: {specification: [], conformance: [], compiler: null}\n")?;
-            Ok(())
-        })().err().map(|error| error.to_string()).unwrap_or_default()
-    assert-equal-string; problem, ''
+    write-fixture-text; (root + '/manual.yaml'), (pdf-fixture-manual;)
+    write-fixture-text; (root + '/page.yaml'), (pdf-fixture-page;)
+    write-fixture-text; (root + '/second.yaml'), (pdf-fixture-second;)
     options = instance process-options;
     options.environment.append; (environment-pair; (native-text; 'CHROME'), (native-text; chrome))
     # Keep Chromium's private profile beneath a short TMPDIR for its Unix socket.
@@ -99,50 +50,130 @@ function test-pdf-preserves-content-and-pagination none throws throwable;
     require-child-exit; converted, 0
     extracted = run-process; 'pdftotext', (list; '-layout', output, '-')
     require-child-exit; extracted, 0
-    text-bytes = move extracted.stdout
-    content-problem string = rust
-        (|| -> Result<(), Box<dyn std::error::Error>> {
-            let text = String::from_utf8(text_bytes)?;
-            let lines: Vec<_> = text.lines().map(str::trim).filter(|line| !line.is_empty()).collect();
-            let expected = ["BEFORE_NORMAL", "terrane run hello.trn", "Hello from Terrane",
-                "AFTER_RESPONSE_NORMAL", "completed-count = 3", "AFTER_CODE_NORMAL",
-                "literal `tick`", "ON_RUN_VISIBLE", "AFTER_LITERAL_NORMAL", "SECOND_CHAPTER_BODY"];
-            let mut next = 0;
-            for expected_line in expected {
-                let position = lines[next..].iter().position(|line| *line == expected_line)
-                    .ok_or_else(|| format!("missing or damaged PDF line: {expected_line}; extracted:\n{text}"))?;
-                next += position + 1;
-                if lines.iter().filter(|line| **line == expected_line).count() != 1 {
-                    return Err(format!("duplicated PDF line: {expected_line}").into());
-                }
-            }
-            if text.contains("HIDDEN_RESPONSE_SENTINEL") {
-                return Err("hidden response leaked into PDF".into());
-            }
-            let mut pages: Vec<_> = text.split('\u{000c}').collect();
-            if pages.last().is_some_and(|page| page.trim().is_empty()) {
-                pages.pop();
-            }
-            let page_of = |marker: &str| -> Result<usize, Box<dyn std::error::Error>> {
-                pages.iter().position(|page| page.contains(marker))
-                    .ok_or_else(|| format!("missing PDF page marker: {marker}").into())
-            };
-            let first = page_of("BEFORE_NORMAL")?;
-            let after_break = page_of("completed-count = 3")?;
-            let second = page_of("SECOND_CHAPTER_BODY")?;
-            if first == 0 {
-                return Err("first chapter did not start after the publication contents".into());
-            }
-            if page_of("AFTER_RESPONSE_NORMAL")? != first || after_break != first + 1 {
-                return Err("explicit page break did not preserve the intended boundary".into());
-            }
-            if second != after_break + 1 {
-                return Err("chapter start or adjacent explicit break produced incorrect pagination".into());
-            }
-            if pages.len() != second + 1 {
-                return Err("a final page break produced an empty trailing page".into());
-            }
-            Ok(())
-        })().err().map(|error| error.to_string()).unwrap_or_default()
-    assert-equal-string; content-problem, ''
+    text = extracted.stdout.decode; utf8
+    expected = list; 'BEFORE_NORMAL', 'terrane run hello.trn', 'Hello from Terrane', 'AFTER_RESPONSE_NORMAL', 'completed-count = 3', 'AFTER_CODE_NORMAL', 'literal `tick`', 'ON_RUN_VISIBLE', 'AFTER_LITERAL_NORMAL', 'SECOND_CHAPTER_BODY'
+    next int = 0
+    for raw in (text.split; "\n")
+        line = raw.trim;
+        for index in (range; 0, expected.length)
+            if line == expected[index]
+                if index < next
+                    test-fail; ('duplicated PDF line: ' + line)
+                if index > next
+                    test-fail; ("missing or damaged PDF line: {expected[next]}; extracted:\n{text}")
+                next = next + 1
+                break
+    if next != expected.length
+        test-fail; ("missing or damaged PDF line: {expected[next]}; extracted:\n{text}")
+    if text.contains; 'HIDDEN_RESPONSE_SENTINEL'
+        test-fail; 'hidden response leaked into PDF'
+    pages = text.split; "\u{000c}"
+    page-count = pages.length
+    if (pages[page-count - 1].trim;) == ''
+        page-count = page-count - 1
+    first int = -1
+    after-response int = -1
+    after-break int = -1
+    second int = -1
+    index int = 0
+    for page in pages
+        if first < 0 and (page.contains; 'BEFORE_NORMAL')
+            first = index
+        if after-response < 0 and (page.contains; 'AFTER_RESPONSE_NORMAL')
+            after-response = index
+        if after-break < 0 and (page.contains; 'completed-count = 3')
+            after-break = index
+        if second < 0 and (page.contains; 'SECOND_CHAPTER_BODY')
+            second = index
+        index = index + 1
+    if first < 0 or after-response < 0 or after-break < 0 or second < 0
+        test-fail; 'missing PDF pagination marker'
+    if first == 0
+        test-fail; 'first chapter did not start after the publication contents'
+    if after-response != first or after-break != first + 1
+        test-fail; 'explicit page break did not preserve the intended boundary'
+    if second != after-break + 1
+        test-fail; 'chapter start or adjacent explicit break produced incorrect pagination'
+    if page-count != second + 1
+        test-fail; 'a final page break produced an empty trailing page'
     return none
+
+
+function pdf-fixture-manual string;
+    return >>
+        format: 1
+        publication: {id: regression, kind: book}
+        title: PDF regression
+        landing: book.regression
+        navigation:
+          - source: page.yaml
+            contents: []
+          - group: Chapters
+            numbering: decimal
+            children:
+              - number: 1
+                source: second.yaml
+                contents: []
+
+function pdf-fixture-page string;
+    return >>
+        format: 1
+        id: book.regression
+        kind: chapter
+        lifecycle: {status: current, stability: experimental, since: '0.1', deprecated-since: null, removed-in: null, replacement: null}
+        documentation:
+          status: complete
+          title: PDF regression
+          title-style: text
+          summary: ''
+          blocks:
+            - type: markdown
+              markdown: BEFORE_NORMAL
+            - type: example
+              id: command-and-output
+              language: shell
+              source: terrane run hello.trn
+              response: {kind: stdout, language: text, display: shown, content: Hello from Terrane}
+            - type: markdown
+              markdown: AFTER_RESPONSE_NORMAL
+            - type: page-break
+              id: after-response
+            - type: example
+              id: descriptive-name
+              language: terrane
+              source: completed-count = 3
+            - type: markdown
+              markdown: AFTER_CODE_NORMAL
+            - type: example
+              id: literal-backticks
+              language: text
+              source: literal `tick`
+              response: {kind: text, language: text, display: on-run, content: ON_RUN_VISIBLE}
+            - type: example
+              language: text
+              source: hidden response example
+              response: {kind: text, language: text, display: hidden, content: HIDDEN_RESPONSE_SENTINEL}
+            - type: markdown
+              markdown: AFTER_LITERAL_NORMAL
+            - type: page-break
+              id: before-next-chapter
+          sections: []
+          see-also: []
+        provenance: {specification: [], conformance: [], compiler: null}
+
+function pdf-fixture-second string;
+    return >>
+        format: 1
+        id: book.second
+        kind: chapter
+        lifecycle: {status: current, stability: experimental, since: '0.1'}
+        documentation:
+          status: complete
+          title: Second chapter
+          summary: ''
+          blocks:
+            - {type: markdown, markdown: SECOND_CHAPTER_BODY}
+            - {type: page-break}
+          sections: []
+          see-also: []
+        provenance: {specification: [], conformance: [], compiler: null}

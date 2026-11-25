@@ -3,8 +3,9 @@ namespace docs-converter
 from /core/collections import list
 from /core/encodings import utf8
 from /core/process/child import process-capture, run-process
-from /core/filesystem import filesystem-capability, filesystem-create-temporary-directory
-from /core/testing import application-artifact, test-arguments, fail as test-fail, assert-equal-string
+from /core/filesystem import filesystem-capability, filesystem-create-directories, filesystem-create-temporary-directory
+from /core/filesystem/paths import path
+from /core/testing import application-artifact, test-arguments, fail as test-fail, test-failure
 from /core/errors import throwable
 
 function test-html-highlights-code-safely-with-provisioned-runtime none throws throwable;
@@ -26,90 +27,34 @@ function test-html-highlights-code-safely-with-provisioned-runtime none throws t
     staging = (directory.location;).text
     root = staging + '/manual'
     output = staging + '/guide.html'
-    problem string = rust
-        (|| -> Result<(), Box<dyn std::error::Error>> {
-            let root = std::path::Path::new(&root);
-            std::fs::create_dir_all(&root)?;
-            std::fs::write(root.join("manual.yaml"), "format: 1\npublication: {id: regression, kind: book}\ntitle: Highlight regression\nlanding: book.highlight\nnavigation:\n  - source: page.yaml\n    contents: []\n")?;
-            std::fs::write(root.join("page.yaml"), r###"
-            format: 1
-            id: book.highlight
-            kind: chapter
-            lifecycle: {status: current, stability: experimental, since: '0.1'}
-            documentation:
-              status: complete
-              title: Highlight regression
-              summary: ''
-              blocks:
-                - type: example
-                  id: typed-code
-                  language: terrane
-                  source: "answer = 42"
-                - type: example
-                  id: python-code
-                  language: python
-                  source: "print('<script>& literal')"
-                  response: {kind: stdout, language: text, display: shown, content: "<tag>&amp; response"}
-                - type: example
-                  id: multi-file
-                  language: terrane
-                  files:
-                    - {path: app/main.trn, language: terrane, source: "answer = 42"}
-                    - {path: app/tool.py, language: python, source: "print('<tag>')"}
-                  entry: app/main.trn
-                - type: example
-                  id: on-run-code
-                  language: python
-                  source: "print('shown later')"
-                  response: {kind: stdout, language: text, display: on-run, content: ON_RUN_HIGHLIGHT_SENTINEL}
-                - type: example
-                  id: hidden-code
-                  language: unknown-language
-                  source: "safe plain text"
-                  response: {kind: stdout, language: text, display: hidden, content: HIDDEN_HIGHLIGHT_SENTINEL}
-              sections: []
-              see-also: []
-            provenance: {specification: [], conformance: [], compiler: null}
-            "###)?;
-            Ok(())
-        })().err().map(|error| error.to_string()).unwrap_or_default()
-    assert-equal-string; problem, ''
+    create-fixture-directory; root
+    write-fixture-text; (root + '/manual.yaml'), (highlighting-fixture-manual;)
+    write-fixture-text; (root + '/page.yaml'), (highlighting-fixture-page;)
     converted = run-process; executable, (list; 'html', root, output, '--pygments-venv', pygments-venv)
     require-child-exit; converted, 0
     if converted.stdout != b''
         test-fail; 'HTML conversion unexpectedly wrote stdout'
-    html-problem string = rust
-        (|| -> Result<(), Box<dyn std::error::Error>> {
-            let html = std::fs::read_to_string(&output)?;
-            if !html.contains("answer") || !html.contains("print") || !html.contains("safe plain text")
-                || !html.contains("app/main.trn") || !html.contains("app/tool.py")
-                || !html.contains("ON_RUN_HIGHLIGHT_SENTINEL")
-                || !html.contains("&lt;tag&gt;&amp;amp; response")
-                || html.contains("HIDDEN_HIGHLIGHT_SENTINEL") {
-                return Err("HTML highlighting lost code, escaping, or response visibility".into());
-            }
-            if !html.contains("<style") || !html.contains(".highlight") || !html.contains("<span class=") {
-                return Err("Pygments stylesheet or token markup is missing".into());
-            }
-            if html.contains("<script>& literal") || html.contains("<script>") {
-                return Err("code source was emitted as executable HTML".into());
-            }
-            Ok(())
-        })().err().map(|error| error.to_string()).unwrap_or_default()
-    assert-equal-string; html-problem, ''
+    html = read-fixture-text; output
+    for marker in (list; 'answer', 'print', 'safe plain text', 'app/main.trn', 'app/tool.py', 'ON_RUN_HIGHLIGHT_SENTINEL', '&lt;tag&gt;&amp;amp; response')
+        if not (html.contains; marker)
+            test-fail; ('HTML highlighting lost expected content: ' + marker)
+    if html.contains; 'HIDDEN_HIGHLIGHT_SENTINEL'
+        test-fail; 'HTML highlighting leaked a hidden response'
+    if not (html.contains; '<style') or not (html.contains; '.highlight') or not (html.contains; '<span class=')
+        test-fail; 'Pygments stylesheet or token markup is missing'
+    if (html.contains; '<script>& literal') or (html.contains; '<script>')
+        test-fail; 'code source was emitted as executable HTML'
     for format in (list; 'markdown', 'json')
         independent = run-process; executable, (list; format, root, (staging + '/independent.' + format))
         require-child-exit; independent, 0
     # Missing-runtime failure must not replace an already-published destination.
-    replacement-problem string = rust
-        std::fs::write(&output, "PREEXISTING_OUTPUT").err().map(|error| error.to_string()).unwrap_or_default()
-    assert-equal-string; replacement-problem, ''
+    write-fixture-text; output, 'PREEXISTING_OUTPUT'
     failed = run-process; executable, (list; 'html', root, output, '--pygments-venv', (staging + '/absent-venv'))
     require-child-exit; failed, 1
     diagnostic = (failed.stderr.decode; utf8).lower;
-    unchanged bool = rust
-        std::fs::read_to_string(&output).is_ok_and(|text| text == "PREEXISTING_OUTPUT")
-    if not unchanged or not (diagnostic.contains; 'pygment')
+    reader = instance bounded-text-reader;
+    current = reader.read; output
+    if current.failed or current.value != 'PREEXISTING_OUTPUT' or not (diagnostic.contains; 'pygment')
         test-fail; 'missing Pygments runtime did not report an actionable error before output publication'
     return none
 
@@ -122,3 +67,74 @@ function require-child-exit; result ref process-capture, expected int
             return
     diagnostic = result.stderr.decode; utf8
     test-fail; ('unexpected child exit: ' + diagnostic)
+
+function create-fixture-directory none throws test-failure; location string
+    created = filesystem-create-directories; (filesystem-capability;), (instance path; location)
+    if created.failed
+        test-fail; (location + ': ' + created.message)
+    return none
+
+function write-fixture-text none throws test-failure; location string, content string
+    writer = instance atomic-text-writer;
+    written = writer.write; location, content
+    if written.failed
+        test-fail; (location + ': ' + written.message)
+    return none
+
+function read-fixture-text string throws test-failure; location string
+    reader = instance bounded-text-reader;
+    loaded = reader.read; location
+    if loaded.failed
+        test-fail; (location + ': ' + loaded.message)
+    return move loaded.value
+
+function highlighting-fixture-manual string;
+    return >>
+        format: 1
+        publication: {id: regression, kind: book}
+        title: Highlight regression
+        landing: book.highlight
+        navigation:
+          - source: page.yaml
+            contents: []
+
+function highlighting-fixture-page string;
+    return >>
+        format: 1
+        id: book.highlight
+        kind: chapter
+        lifecycle: {status: current, stability: experimental, since: '0.1'}
+        documentation:
+          status: complete
+          title: Highlight regression
+          summary: ''
+          blocks:
+            - type: example
+              id: typed-code
+              language: terrane
+              source: "answer = 42"
+            - type: example
+              id: python-code
+              language: python
+              source: "print('<script>& literal')"
+              response: {kind: stdout, language: text, display: shown, content: "<tag>&amp; response"}
+            - type: example
+              id: multi-file
+              language: terrane
+              files:
+                - {path: app/main.trn, language: terrane, source: "answer = 42"}
+                - {path: app/tool.py, language: python, source: "print('<tag>')"}
+              entry: app/main.trn
+            - type: example
+              id: on-run-code
+              language: python
+              source: "print('shown later')"
+              response: {kind: stdout, language: text, display: on-run, content: ON_RUN_HIGHLIGHT_SENTINEL}
+            - type: example
+              id: hidden-code
+              language: unknown-language
+              source: "safe plain text"
+              response: {kind: stdout, language: text, display: hidden, content: HIDDEN_HIGHLIGHT_SENTINEL}
+          sections: []
+          see-also: []
+        provenance: {specification: [], conformance: [], compiler: null}
