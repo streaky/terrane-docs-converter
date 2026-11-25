@@ -15,6 +15,7 @@ class block-template-context
         this.diagrams = diagrams
 
 function diagram-png-sha256 string; png ref bytes
+    # The core digest consumes bytes; borrow the PNG here so it can be published without a copy.
     return rust
         use sha2::{Digest, Sha256};
         use std::fmt::Write as _;
@@ -26,6 +27,8 @@ function diagram-png-sha256 string; png ref bytes
         output
 
 function markdown-inline-text string; source ref string
+    # Escape ASCII punctuation and line breaks in one pass over borrowed UTF-8.
+    # The source replacement table would search all punctuation patterns at each scalar.
     return rust
         let mut output = String::new();
         for character in source.chars() {

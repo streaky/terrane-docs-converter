@@ -1,5 +1,5 @@
 use markdown::mdast::Node;
-use crate::{MarkdownCodeRange, MarkdownHeading, MarkdownImage, MarkdownMetadata};
+use crate::{MarkdownCodeRange, MarkdownHeading, MarkdownImage, MarkdownMetadata, MarkdownProblem};
 use terrane_collection_support::List;
 
 fn options() -> markdown::ParseOptions {
@@ -8,42 +8,48 @@ fn options() -> markdown::ParseOptions {
     options.constructs.gfm_table = true;
     options
 }
+
+// Screen the decoded mdast URL in place; source string operations would copy
+// the URL and its components to perform the same ASCII checks.
 fn unsafe_url(url: &str) -> bool {
-    let normalized = url.trim().to_ascii_lowercase();
+    let normalized = url.trim();
     if normalized.bytes().any(|b| b < 0x20 || b == 0x7f) || normalized.contains('\\') {
         return true;
     }
     let first = normalized.split(['/', '#', '?']).next().unwrap_or("");
     if let Some((scheme, _)) = first.split_once(':') {
-        if !matches!(scheme, "http" | "https" | "mailto") {
+        if !["http", "https", "mailto"]
+            .iter()
+            .any(|allowed| scheme.eq_ignore_ascii_case(allowed))
+        {
             return true;
         }
     }
     let path = normalized.split(['#', '?']).next().unwrap_or("");
-    path.ends_with(".yaml") || path.ends_with(".yml")
+    [".yaml", ".yml"].iter().any(|extension| {
+        path.as_bytes()[path.len().saturating_sub(extension.len())..]
+            .eq_ignore_ascii_case(extension.as_bytes())
+    })
 }
-fn inspect(node: &Node, allow_code: bool, legacy: bool) -> Option<&'static str> {
+
+fn inspect(node: &Node, allow_code: bool, allow_blocks: bool) -> Option<MarkdownProblem> {
     match node {
-        Node::Html(_) => return Some("raw HTML is not allowed in prose"),
-        Node::Heading(_) if !legacy => return Some("use a section, not a Markdown heading"),
-        Node::Code(_) if !allow_code && !legacy => {
-            return Some("use a grammar or illustrative example, not a prose code block");
+        Node::Html(_) => return Some(MarkdownProblem::RawHtml),
+        Node::Heading(_) if !allow_blocks => return Some(MarkdownProblem::Heading),
+        Node::Code(_) if !allow_code => return Some(MarkdownProblem::Code),
+        Node::Image(_) | Node::ImageReference(_) if !allow_blocks => {
+            return Some(MarkdownProblem::Image);
         }
-        Node::Image(_) | Node::ImageReference(_) if !legacy => {
-            return Some("use an image block, not Markdown image syntax");
-        }
-        Node::Table(_) if !legacy => return Some("use a table block, not a Markdown table"),
-        Node::Link(link) if unsafe_url(&link.url) => {
-            return Some("unsafe Markdown URL or link to YAML source");
-        }
+        Node::Table(_) if !allow_blocks => return Some(MarkdownProblem::Table),
+        Node::Link(link) if unsafe_url(&link.url) => return Some(MarkdownProblem::Link),
         Node::Definition(definition) if unsafe_url(&definition.url) => {
-            return Some("unsafe Markdown reference URL or link to YAML source");
+            return Some(MarkdownProblem::Reference);
         }
         _ => {}
     }
     if let Some(children) = node.children() {
         for child in children {
-            if let Some(p) = inspect(child, allow_code, legacy) {
+            if let Some(p) = inspect(child, allow_code, allow_blocks) {
                 return Some(p);
             }
         }
@@ -53,21 +59,14 @@ fn inspect(node: &Node, allow_code: bool, legacy: bool) -> Option<&'static str> 
 fn parse(source: &str) -> Result<Node, String> {
     markdown::to_mdast(source, &options()).map_err(|e| e.to_string())
 }
-fn problem_for(source: &str, allow_code: bool, legacy: bool) -> String {
+
+pub fn inspect_prose(source: &str, allow_code: bool, allow_blocks: bool) -> MarkdownProblem {
     match parse(source) {
-        Ok(tree) => inspect(&tree, allow_code, legacy).unwrap_or("").to_owned(),
-        Err(e) => e,
+        Ok(tree) => inspect(&tree, allow_code, allow_blocks).unwrap_or(MarkdownProblem::Clean),
+        Err(message) => MarkdownProblem::ParseFailure(message),
     }
 }
-pub fn problem(source: &str) -> String {
-    problem_for(source, false, false)
-}
-pub fn problem_allow_code(source: &str) -> String {
-    problem_for(source, true, false)
-}
-pub fn legacy_problem(source: &str) -> String {
-    problem_for(source, true, true)
-}
+
 pub fn html(source: &str) -> String {
     // Legacy images have already been opened beneath the publication root and
     // rewritten to validated image data URLs. Keep those without relaxing link

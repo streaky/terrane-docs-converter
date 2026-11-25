@@ -9,6 +9,7 @@ capabilities = ["filesystem", "process", "threads", "networking", "build"]
 docs-converter = "src"
 
 [rust-modules]
+# The Markdown AST traversal and HTML options require borrowed native types.
 markdown_policy = "native/markdown_policy.rs"
 
 [terrane-dependencies.streaky.template]

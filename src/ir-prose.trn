@@ -2,7 +2,7 @@ namespace docs-converter
 
 from /core/collections import list, range
 from /core/codecs import bytes-from-octets
-from /core/errors import throwable
+from /core/errors import throwable, decode-error
 from /core/documents import document-value
 
 class markdown-code-range
@@ -27,7 +27,19 @@ class markdown-metadata
     headings list of markdown-heading
     images list of markdown-image
 
+enum markdown-problem
+    clean
+    parse-failure; message string
+    raw-html
+    heading
+    code
+    image
+    table
+    link
+    reference
+
 function markdown-positions markdown-metadata; source ref string
+    # The Markdown AST's borrowed children and variant fields are native-only.
     return rust
         crate::markdown_policy::ast_metadata(source)
 
@@ -44,21 +56,43 @@ class prose-buffer
             this.octets.append; source[index]
             index = index + 1
 
-    function text string;
+    function text string throws ir-error;
+        # All appended text and copied Markdown source ranges are valid UTF-8.
         complete = bytes-from-octets; this.octets
-        return rust
-            String::from_utf8(complete).expect("prose buffers contain complete validated UTF-8 fragments")
+        try
+            return (move complete).decode; utf8
+        catch decode-error
+            throw ir-error; 'invalid UTF-8 in assembled prose'
 
 function text-fragment string; source ref bytes, start int, end int
     return (source[(range; start, end)]).decode; utf8
 
+function markdown-problem-message string; source ref string, allow-code bool, allow-blocks bool
+    # Inspect borrowed mdast nodes in traversal order without copying the tree.
+    inspection markdown-problem = rust
+        crate::markdown_policy::inspect_prose(source, allow_code, allow_blocks)
+    match move inspection
+        case markdown-problem::clean
+            return ''
+        case markdown-problem::parse-failure; message
+            return move message
+        case markdown-problem::raw-html
+            return 'raw HTML is not allowed in prose'
+        case markdown-problem::heading
+            return 'use a section, not a Markdown heading'
+        case markdown-problem::code
+            return 'use a grammar or illustrative example, not a prose code block'
+        case markdown-problem::image
+            return 'use an image block, not Markdown image syntax'
+        case markdown-problem::table
+            return 'use a table block, not a Markdown table'
+        case markdown-problem::link
+            return 'unsafe Markdown URL or link to YAML source'
+        case markdown-problem::reference
+            return 'unsafe Markdown reference URL or link to YAML source'
+
 function validate-markdown-prose none throws ir-error; source string, location string, allow-code bool = false
-    problem string = rust
-        if allow_code {
-            crate::markdown_policy::problem_allow_code(&source)
-        } else {
-            crate::markdown_policy::problem(&source)
-        }
+    problem = markdown-problem-message; source, allow-code, false
     if problem != ''
         throw ir-error; (location + ': ' + problem)
     return none

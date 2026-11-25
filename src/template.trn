@@ -6,6 +6,7 @@ from /core/errors import throwable
 from /streaky/template import template-engine, template-value, text-value, bool-value, list-value, object-value
 
 private function markdown-html string; source string
+    # Compile with Markdown's GFM options and validated legacy image support.
     return rust
         crate::markdown_policy::html(&source)
 
