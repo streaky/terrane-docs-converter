@@ -1,25 +1,97 @@
 namespace docs-converter
 
 from /core/collections import list
-from /core/testing import assert, deny, test-failure
+from /core/testing import assert, assert-equal-string, deny, fail as test-fail, test-failure
 from /core/errors import throwable
 from /core/documents/yaml import default-yaml-options, parse-yaml
 from /core/filesystem import filesystem-capability, filesystem-create-temporary-directory, filesystem-write-atomic
 from /core/filesystem/paths import path
 
-function expect-prose-error none throws test-failure; source string
-    caught bool = false
-    try
-        validate-markdown-prose; source, 'test'
-    catch ir-error as failure
-        assert; (failure.message.contains; 'test:')
-        caught = true
-    assert; caught
+class markdown-policy-case
+    source string
+    strict-message string|none
+    allow-code-message string|none
+    legacy-message string|none
+
+    function construct; source string, strict-message string|none, allow-code-message string|none, legacy-message string|none
+        this.source = move source
+        this.strict-message = move strict-message
+        this.allow-code-message = move allow-code-message
+        this.legacy-message = move legacy-message
+
+function assert-markdown-diagnostic none throws test-failure; actual string|none, expected string|none, location string
+    if expected != none
+        if actual != none
+            assert-equal-string; actual, (location + ': ' + expected)
+        else
+            test-fail; ('missing Markdown diagnostic: ' + location + ': ' + expected)
+    else if actual != none
+        test-fail; ('unexpected Markdown diagnostic: ' + actual)
     return none
 
-function test-strict-prose-rejects-structural-and-unsafe-content none throws test-failure;
-    for source in (list; '# heading', "~~~text\nsource\n~~~", '<script>alert(1)</script>', '[bad](javascript:alert(1))', '![image](asset.png)', "| A | B |\n|---|---|\n|x|y|")
-        expect-prose-error; source
+function check-prose-policy none throws test-failure; source string, expected string|none, allow-code bool
+    actual string|none = none
+    try
+        validate-markdown-prose; source, 'test', allow-code
+    catch ir-error as failure
+        actual = failure.message
+    assert-markdown-diagnostic; actual, expected, 'test'
+    return none
+
+function test-markdown-policy-diagnostics-by-mode none throws throwable;
+    heading = 'use a section, not a Markdown heading'
+    code = 'use a grammar or illustrative example, not a prose code block'
+    image = 'use an image block, not Markdown image syntax'
+    table = 'use a table block, not a Markdown table'
+    html = 'raw HTML is not allowed in prose'
+    link = 'unsafe Markdown URL or link to YAML source'
+    reference = 'unsafe Markdown reference URL or link to YAML source'
+    cases list of markdown-policy-case = list;
+    cases.append; (instance markdown-policy-case; '### heading', heading, heading, none)
+    cases.append; (instance markdown-policy-case; "~~~text\nsource\n~~~", code, none, none)
+    cases.append; (instance markdown-policy-case; '![image](a.png)', image, image, none)
+    cases.append; (instance markdown-policy-case; "| A | B |\n|---|---|\n| x | y |", table, table, none)
+    cases.append; (instance markdown-policy-case; '<script>alert(1)</script>', html, html, html)
+    cases.append; (instance markdown-policy-case; '[bad](JavaScript:alert(1))', link, link, link)
+    cases.append; (instance markdown-policy-case; '[bad](page.YAML)', link, link, link)
+    cases.append; (instance markdown-policy-case; '[bad](page.Yml#x)', link, link, link)
+    cases.append; (instance markdown-policy-case; '[r]: javascript:x', reference, reference, reference)
+    cases.append; (instance markdown-policy-case; '[r]: page.Yml?download=1', reference, reference, reference)
+    cases.append; (instance markdown-policy-case; '[safe](HTTPS://example.test/guide)', none, none, none)
+    cases.append; (instance markdown-policy-case; "[safe][r]\n\n[r]: HTTPS://example.test/guide", none, none, none)
+    cases.append; (instance markdown-policy-case; '', none, none, none)
+
+    authority = filesystem-capability;
+    directory = filesystem-create-temporary-directory; authority
+    root = (directory.location;).text
+    asset = filesystem-write-atomic; authority, (instance path; (root + '/a.png')), b'\x89PNG\r\n\x1a\n'
+    deny; asset.failed
+    contents = parse-yaml; '[]', (default-yaml-options;)
+    deny; contents.failed
+    for entry in cases
+        check-prose-policy; entry.source, entry.strict-message, false
+        check-prose-policy; entry.source, entry.allow-code-message, true
+
+        markdown = "# Guide\n\n" + entry.source + "\n"
+        written = filesystem-write-atomic; authority, (instance path; (root + '/page.md')), (markdown.encode; utf8)
+        deny; written.failed
+        actual string|none = none
+        try
+            markdown-record; root, 'page.md', '', 'guide', 'chapter', 'Guide', contents.value
+        catch ir-error as failure
+            actual = failure.message
+        assert-markdown-diagnostic; actual, entry.legacy-message, 'page.md'
+    return none
+
+function test-markdown-parse-failure-is-not-clean-with-an-empty-message none throws test-failure;
+    # CommonMark input does not reliably exercise the parser's failure path.
+    for message in (list; 'parse diagnostic', '')
+        actual string|none = none
+        try
+            require-clean-markdown; (instance markdown-problem::parse-failure; message = message), 'test'
+        catch ir-error as failure
+            actual = failure.message
+        assert-markdown-diagnostic; actual, message, 'test'
     return none
 
 function test-references-ignore-code-but-resolve-prose none throws throwable;

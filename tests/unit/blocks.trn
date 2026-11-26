@@ -4,6 +4,13 @@ from /core/testing import assert, deny, test-failure
 from /core/documents/yaml import parse-yaml, default-yaml-options
 from /core/errors import throwable
 
+function test-markdown-inline-text-escapes-ascii-punctuation-and-line-breaks none throws throwable;
+    source = '0!9:@AZ[\\]_`az{|}~é—🙂' + "\r\n\t"
+    assert; (markdown-inline-text; source) == ('0\\!9\\:\\@AZ\\[\\\\\\]\\_\\`az\\{\\|\\}\\~é—🙂  ' + "\t")
+    empty = ''
+    assert; (markdown-inline-text; empty) == ''
+    return none
+
 function test-structured-block-rendering-preserves-contracts none throws throwable;
     document = instance semantic-document; 'Block guide', 'guide', 'book', ''
     record = instance semantic-record; 'chapter.blocks', 'chapter', 'Blocks', '', '1'

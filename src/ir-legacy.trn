@@ -32,10 +32,7 @@ function legacy-markdown-slice string throws throwable; raw ref bytes, images re
 
 function markdown-record semantic-record throws throwable; root string, source string, number string, id string, kind string, title string, contents document-value
     markdown = publication-text; root, source
-    problem string = rust
-        crate::markdown_policy::legacy_problem(&markdown)
-    if problem != ''
-        throw ir-error; (source + ': ' + problem)
+    validate-markdown-policy; markdown, source, true, true
     metadata = markdown-positions; markdown
     headings = ref metadata.headings
     images = ref metadata.images

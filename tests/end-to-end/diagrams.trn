@@ -1,7 +1,8 @@
 namespace docs-converter
 
-from /core/collections import list
-from /core/filesystem import filesystem-capability, filesystem-create-temporary-directory
+from /core/collections import list, range
+from /core/filesystem import filesystem-capability, filesystem-create-temporary-directory, filesystem-list-directory, filesystem-read-bounded
+from /core/filesystem/paths import path
 from /core/process/child import process-error, run-process
 from /core/testing import application-artifact, test-arguments, skip, fail as test-fail, assert-equal-string
 from /core/errors import throwable
@@ -36,123 +37,136 @@ function test-diagrams-publish-portable-assets-without-partial-failures none thr
     output = staging + '/output with spaces'
     html-path = output + '/guide.html'
     markdown-path = output + '/guide.md'
-    problem string = rust
-        (|| -> Result<(), Box<dyn std::error::Error>> {
-            let root = std::path::Path::new(&root);
-            std::fs::create_dir_all(root.join("records"))?;
-            std::fs::create_dir_all(root.join("diagrams"))?;
-            std::fs::create_dir_all(root.join("notes"))?;
-            std::fs::create_dir_all(&output)?;
-            std::fs::write(root.join("manual.yaml"), "format: 1\npublication: {id: regression, kind: book}\ntitle: Diagrams\nlanding: book.diagrams\nnavigation:\n  - source: records/page.yaml\n    contents: []\n")?;
-            std::fs::write(root.join("style.yaml"), r##"
-            version: 1
-            id: regression
-            palette: {paper: '#ffffff', ink: '#222222', muted: '#555555', rule: '#bbbbbb', accent: '#446688', failure: '#884444', success: '#448844', surface: '#ffffff'}
-            typography: {body: DejaVu Sans, heading: DejaVu Serif, mono: DejaVu Sans Mono, body-size: 15, title-size: 30}
-            layout: {node-width: 180, node-height: 96, rank-gap: 96, cross-gap: 64, padding: 40}
-            lines: {width: 2, dash: solid}
-            nodes: {radius: 6}
-            budgets: {nodes: 12, edges: 12, notes: 12, bands: 12, legend: 12}
-            "##)?;
-            let flow = "version: 1\ndiagram: {id: source-flow, title: Source flow, type: flowchart}\nnodes:\n  - {id: source, label: Source, description_ref: ../notes/detail.md}\n  - {id: native, label: Native}\nedges:\n  - {id: build, from: source, to: native, relation: builds}\n";
-            std::fs::write(root.join("diagrams/flow.yaml"), flow)?;
-            std::fs::write(root.join("notes/detail.md"), "Description resolved inside the publication.\n")?;
-            std::fs::write(root.join("records/page.yaml"), r#"
-            format: 1
-            id: book.diagrams
-            kind: chapter
-            lifecycle: {status: current, stability: experimental, since: '0.1'}
-            documentation:
-              status: complete
-              title: Diagrams
-              blocks:
-                - type: diagram
-                  id: file-flow
-                  source: diagrams/flow.yaml
-                  style: style.yaml
-                  alt: 'Source [input] becomes native output.'
-                  caption: 'Preserve the **caption**.'
-                - type: diagram
-                  id: inline-flow
-                  style: style.yaml
-                  alt: Inline diagram
-                  source:
-                    version: 1
-                    diagram: {id: inline-flow, title: Inline flow, type: flowchart, summary: 'Literal [[not-a-manual-target]]'}
-                    nodes: [{id: start, label: Start}, {id: done, label: Done}]
-                    edges: [{id: finish, from: start, to: done, relation: completes}]
-              sections: []
-              see-also: []
-            provenance: {specification: [], conformance: [], compiler: null}
-            "#)?;
-            Ok(())
-        })().err().map(|error| error.to_string()).unwrap_or_default()
-    assert-equal-string; problem, ''
+    create-fixture-directory; (root + '/records')
+    create-fixture-directory; (root + '/diagrams')
+    create-fixture-directory; (root + '/notes')
+    create-fixture-directory; output
+    write-fixture-text; (root + '/manual.yaml'), (diagram-fixture-manual;)
+    write-fixture-text; (root + '/style.yaml'), (diagram-fixture-style;)
+    write-fixture-text; (root + '/diagrams/flow.yaml'), (diagram-fixture-flow;)
+    write-fixture-text; (root + '/notes/detail.md'), "Description resolved inside the publication.\n"
+    write-fixture-text; (root + '/records/page.yaml'), (diagram-fixture-page;)
     html-result = run-process; executable, (list; 'html', root, html-path, '--pygments-venv', pygments-venv)
     require-child-exit; html-result, 0
     markdown-result = run-process; executable, (list; 'markdown', root, markdown-path, '--pygments-venv', pygments-venv)
     require-child-exit; markdown-result, 0
     if html-result.stdout != b'' or markdown-result.stdout != b''
         test-fail; 'diagram conversion unexpectedly wrote stdout'
-    reader = instance bounded-text-reader;
-    markdown = reader.read; markdown-path
-    if markdown.failed
-        test-fail; markdown.message
-    content-problem string = rust
-        (|| -> Result<(), Box<dyn std::error::Error>> {
-            let html = std::fs::read_to_string(&html_path)?;
-            let markdown = std::fs::read_to_string(&markdown_path)?;
-            if html.matches("data:image/svg+xml;base64,").count() != 2
-                || !html.contains("Preserve the <strong>caption</strong>.")
-                || !markdown.contains("Preserve the **caption**.")
-                || !markdown.contains(r"Source \[input\] becomes native output\.") {
-                return Err("diagram vectors, caption, or Markdown alternatives were lost".into());
-            }
-            Ok(())
-        })().err().map(|error| error.to_string()).unwrap_or_default()
-    assert-equal-string; content-problem, ''
-    assert-equal-string; (diagram-assets-problem; output, markdown.value), ''
+    html = read-fixture-text; html-path
+    markdown = read-fixture-text; markdown-path
+    if (html.find.count; 'data:image/svg+xml;base64,') != 2 or not (html.contains; 'Preserve the <strong>caption</strong>.')
+        test-fail; 'diagram vectors or HTML caption were lost'
+    if not (markdown.contains; 'Preserve the **caption**.') or not (markdown.contains; 'Source \\[input\\] becomes native output\\.')
+        test-fail; 'diagram caption or Markdown alternatives were lost'
+    assert-equal-string; (diagram-assets-problem; output, markdown), ''
     # A new first image must not publish if a later image cannot render.
-    change-problem string = rust
-        (|| -> Result<(), Box<dyn std::error::Error>> {
-            let root = std::path::Path::new(&root);
-            let flow = root.join("diagrams/flow.yaml");
-            std::fs::write(&flow, std::fs::read_to_string(&flow)?.replace("label: Source", "label: Changed source"))?;
-            let mut page = std::fs::read_to_string(root.join("records/page.yaml"))?;
-            let tiny = std::fs::read_to_string(root.join("style.yaml"))?.replace("nodes: 12", "nodes: 1");
-            std::fs::write(root.join("tiny.yaml"), tiny)?;
-            let second_style = page.rfind("style: style.yaml").ok_or("inline pack reference missing")?;
-            page.replace_range(second_style..second_style + "style: style.yaml".len(), "style: tiny.yaml");
-            std::fs::write(root.join("records/page.yaml"), page)?;
-            Ok(())
-        })().err().map(|error| error.to_string()).unwrap_or_default()
-    assert-equal-string; change-problem, ''
+    flow-path = root + '/diagrams/flow.yaml'
+    flow = read-fixture-text; flow-path
+    write-fixture-text; flow-path, (flow.replace; 'label: Source', 'label: Changed source')
+    style = read-fixture-text; (root + '/style.yaml')
+    write-fixture-text; (root + '/tiny.yaml'), (style.replace; 'nodes: 12', 'nodes: 1')
+    page-path = root + '/records/page.yaml'
+    page = read-fixture-text; page-path
+    inline-style = "id: inline-flow\n      style: style.yaml"
+    if not (page.contains; inline-style)
+        test-fail; 'inline pack reference missing'
+    write-fixture-text; page-path, (page.replace; inline-style, "id: inline-flow\n      style: tiny.yaml")
     failed = run-process; executable, (list; 'markdown', root, markdown-path, '--pygments-venv', pygments-venv)
     require-child-exit; failed, 1
-    current = reader.read; markdown-path
-    if failed.stdout != b'' or current.failed or current.value != markdown.value
+    current = read-fixture-text; markdown-path
+    if failed.stdout != b'' or current != markdown
         test-fail; 'failed diagram rendering replaced the main output'
-    assert-equal-string; (diagram-assets-problem; output, markdown.value), ''
+    assert-equal-string; (diagram-assets-problem; output, markdown), ''
     return none
 
 function diagram-assets-problem string; output ref string, markdown ref string
-    return rust
-        (|| -> Result<(), Box<dyn std::error::Error>> {
-            use sha2::{Digest, Sha256};
-            let assets = std::path::Path::new(output).join("docs-converter-assets/diagrams");
-            let mut count = 0;
-            for entry in std::fs::read_dir(&assets)? {
-                let path = entry?.path();
-                let bytes = std::fs::read(&path)?;
-                let digest = format!("{:x}.png", Sha256::digest(&bytes));
-                if !bytes.starts_with(b"\x89PNG\r\n\x1a\n") || path.file_name().unwrap() != digest.as_str()
-                    || !markdown.contains(&format!("docs-converter-assets/diagrams/{digest}")) {
-                    return Err("Markdown did not reference its content-addressed PNG".into());
-                }
-                count += 1;
-            }
-            if count != 2 {
-                return Err("one of the two authored diagrams has no PNG asset".into());
-            }
-            Ok(())
-        })().err().map(|error| error.to_string()).unwrap_or_default()
+    assets = output + '/docs-converter-assets/diagrams'
+    authority = filesystem-capability;
+    listing = filesystem-list-directory; authority, (instance path; assets), 3
+    if listing.failed
+        return listing.message
+    if listing.entries.length != 2
+        return 'expected exactly two diagram PNG assets'
+    signature = b'\x89PNG\r\n\x1a\n'
+    byte-limit = 67108864
+    for name in listing.entries
+        asset = filesystem-read-bounded; authority, (instance path; (assets + '/' + name)), byte-limit
+        if asset.failed
+            return asset.message
+        if asset.completed >= byte-limit
+            return 'diagram PNG exceeded the test read limit'
+        data = move asset.data
+        if data.length < signature.length
+            return 'invalid diagram PNG signature'
+        for index in (range; 0, signature.length)
+            if data[index] != signature[index]
+                return 'invalid diagram PNG signature'
+        # Check the published name independently of the production formatter.
+        # /core/random consumes bytes and requires entropy even for a pure hash.
+        # Replace this test-side implementation when a capability-neutral SHA-256 API accepts borrowed bytes.
+        expected string = rust
+            use sha2::Digest;
+            format!("{:x}.png", sha2::Sha256::digest(&data))
+        if name != expected or not (markdown.contains; ('docs-converter-assets/diagrams/' + expected))
+            return 'Markdown did not reference its content-addressed PNG'
+    return ''
+
+function diagram-fixture-style string;
+    return >>
+        version: 1
+        id: regression
+        palette: {paper: '#ffffff', ink: '#222222', muted: '#555555', rule: '#bbbbbb', accent: '#446688', failure: '#884444', success: '#448844', surface: '#ffffff'}
+        typography: {body: DejaVu Sans, heading: DejaVu Serif, mono: DejaVu Sans Mono, body-size: 15, title-size: 30}
+        layout: {node-width: 180, node-height: 96, rank-gap: 96, cross-gap: 64, padding: 40}
+        lines: {width: 2, dash: solid}
+        nodes: {radius: 6}
+        budgets: {nodes: 12, edges: 12, notes: 12, bands: 12, legend: 12}
+
+function diagram-fixture-page string;
+    return >>
+        format: 1
+        id: book.diagrams
+        kind: chapter
+        lifecycle: {status: current, stability: experimental, since: '0.1'}
+        documentation:
+          status: complete
+          title: Diagrams
+          blocks:
+            - type: diagram
+              id: file-flow
+              source: diagrams/flow.yaml
+              style: style.yaml
+              alt: 'Source [input] becomes native output.'
+              caption: 'Preserve the **caption**.'
+            - type: diagram
+              id: inline-flow
+              style: style.yaml
+              alt: Inline diagram
+              source:
+                version: 1
+                diagram: {id: inline-flow, title: Inline flow, type: flowchart, summary: 'Literal [[not-a-manual-target]]'}
+                nodes: [{id: start, label: Start}, {id: done, label: Done}]
+                edges: [{id: finish, from: start, to: done, relation: completes}]
+          sections: []
+          see-also: []
+        provenance: {specification: [], conformance: [], compiler: null}
+
+function diagram-fixture-manual string;
+    return >>
+        format: 1
+        publication: {id: regression, kind: book}
+        title: Diagrams
+        landing: book.diagrams
+        navigation:
+          - source: records/page.yaml
+            contents: []
+
+function diagram-fixture-flow string;
+    return >>
+        version: 1
+        diagram: {id: source-flow, title: Source flow, type: flowchart}
+        nodes:
+          - {id: source, label: Source, description_ref: ../notes/detail.md}
+          - {id: native, label: Native}
+        edges:
+          - {id: build, from: source, to: native, relation: builds}

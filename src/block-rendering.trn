@@ -2,7 +2,7 @@ namespace docs-converter
 
 from /core/collections import list, map, range
 from /core/documents import document-value
-from /core/codecs import encode-base64
+from /core/codecs import bytes-from-octets, encode-base64
 from /core/errors import throwable
 from /streaky/template import template-value, text-value, bool-value, list-value, object-value
 
@@ -15,6 +15,9 @@ class block-template-context
         this.diagrams = diagrams
 
 function diagram-png-sha256 string; png ref bytes
+    # Hash the borrowed PNG for its content-addressed filename without copying bytes needed for publication.
+    # /core/random consumes bytes and requires entropy. Remove this boundary when a capability-neutral
+    # SHA-256 API accepts borrowed bytes.
     return rust
         use sha2::{Digest, Sha256};
         use std::fmt::Write as _;
@@ -25,20 +28,18 @@ function diagram-png-sha256 string; png ref bytes
         }
         output
 
-function markdown-inline-text string; source ref string
-    return rust
-        let mut output = String::new();
-        for character in source.chars() {
-            if character.is_ascii_punctuation() {
-                output.push('\\');
-            }
-            if character == '\n' || character == '\r' {
-                output.push(' ');
-            } else {
-                output.push(character);
-            }
-        }
-        output
+function markdown-inline-text string throws throwable; source ref string
+    octets list of uint8 = list;
+    for octet in (source.encode; utf8)
+        if octet == 10 or octet == 13
+            octets.append; 32
+        else
+            # Escape only ASCII punctuation; the bytes of non-ASCII scalars pass through unchanged.
+            if (octet >= 33 and octet <= 47) or (octet >= 58 and octet <= 64) or (octet >= 91 and octet <= 96) or (octet >= 123 and octet <= 126)
+                octets.append; 92
+            octets.append; octet
+    complete = bytes-from-octets; octets
+    return (move complete).decode; utf8
 
 function code-fence string; source ref string
     maximum int = 2

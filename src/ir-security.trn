@@ -7,7 +7,7 @@ from /core/errors import throwable
 function security-section-ids list of string;
     return list; 'security-overview', 'security-invariant', 'security-threats', 'security-assumptions', 'security-limitations', 'security-guidance', 'security-review', 'security-files'
 
-function security-list-prose string; values ref document-value
+function security-list-prose string throws ir-error; values ref document-value
     body = instance prose-buffer;
     for index in (range; 0, (values.length;))
         if index > 0

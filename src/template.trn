@@ -6,6 +6,9 @@ from /core/errors import throwable
 from /streaky/template import template-engine, template-value, text-value, bool-value, list-value, object-value
 
 private function markdown-html string; source string
+    # Projected ParseOptions has presets but does not expose constructs. Retire
+    # this call when Terrane can enable just tables and strikethrough on the
+    # default parser and allow validated image URLs without relaxing link or HTML filtering.
     return rust
         crate::markdown_policy::html(&source)
 
