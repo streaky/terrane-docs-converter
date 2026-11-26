@@ -2,10 +2,9 @@ namespace docs-converter
 
 from /core/collections import list
 from /core/encodings import utf8
-from /core/process/child import process-capture, run-process
-from /core/filesystem import filesystem-capability, filesystem-create-directories, filesystem-create-temporary-directory
-from /core/filesystem/paths import path
-from /core/testing import application-artifact, test-arguments, fail as test-fail, test-failure
+from /core/process/child import run-process
+from /core/filesystem import filesystem-capability, filesystem-create-temporary-directory
+from /core/testing import application-artifact, test-arguments, fail as test-fail
 from /core/errors import throwable
 
 function test-html-highlights-code-safely-with-provisioned-runtime none throws throwable;
@@ -57,36 +56,6 @@ function test-html-highlights-code-safely-with-provisioned-runtime none throws t
     if current.failed or current.value != 'PREEXISTING_OUTPUT' or not (diagnostic.contains; 'pygment')
         test-fail; 'missing Pygments runtime did not report an actionable error before output publication'
     return none
-
-function require-child-exit; result ref process-capture, expected int
-    if result.status.timed-out or result.stdout-truncated or result.stderr-truncated
-        test-fail; 'test command timed out or exceeded its capture bounds'
-    code = result.status.exit-code
-    if code != none
-        if code == expected
-            return
-    diagnostic = result.stderr.decode; utf8
-    test-fail; ('unexpected child exit: ' + diagnostic)
-
-function create-fixture-directory none throws test-failure; location string
-    created = filesystem-create-directories; (filesystem-capability;), (instance path; location)
-    if created.failed
-        test-fail; (location + ': ' + created.message)
-    return none
-
-function write-fixture-text none throws test-failure; location string, content string
-    writer = instance atomic-text-writer;
-    written = writer.write; location, content
-    if written.failed
-        test-fail; (location + ': ' + written.message)
-    return none
-
-function read-fixture-text string throws test-failure; location string
-    reader = instance bounded-text-reader;
-    loaded = reader.read; location
-    if loaded.failed
-        test-fail; (location + ': ' + loaded.message)
-    return move loaded.value
 
 function highlighting-fixture-manual string;
     return >>

@@ -5,7 +5,7 @@ from /core/encodings import utf8
 from /core/process import environment-pair, native-text
 from /core/process/child import process-error, process-options, run-process
 from /core/filesystem import filesystem-capability, filesystem-create-temporary-directory
-from /core/testing import application-artifact, test-arguments, skip, fail as test-fail, test-failure
+from /core/testing import application-artifact, test-arguments, skip, fail as test-fail
 from /core/errors import throwable
 
 function test-pdf-preserves-content-and-pagination none throws throwable;
@@ -97,7 +97,6 @@ function test-pdf-preserves-content-and-pagination none throws throwable;
     if page-count != second + 1
         test-fail; 'a final page break produced an empty trailing page'
     return none
-
 
 function pdf-fixture-manual string;
     return >>

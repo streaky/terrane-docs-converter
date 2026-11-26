@@ -40,6 +40,8 @@ enum markdown-problem
 
 function markdown-positions markdown-metadata; source ref string
     # The Markdown AST's borrowed children and variant fields are native-only.
+    # Retire this bridge when Terrane can traverse borrowed mdast children and
+    # read variant fields and byte positions without copying the tree.
     return rust
         crate::markdown_policy::ast_metadata(source)
 
@@ -67,35 +69,37 @@ class prose-buffer
 function text-fragment string; source ref bytes, start int, end int
     return (source[(range; start, end)]).decode; utf8
 
-function markdown-problem-message string; source ref string, allow-code bool, allow-blocks bool
-    # Inspect borrowed mdast nodes in traversal order without copying the tree.
-    inspection markdown-problem = rust
-        crate::markdown_policy::inspect_prose(source, allow_code, allow_blocks)
+function require-clean-markdown none throws ir-error; inspection markdown-problem, location string
     match move inspection
         case markdown-problem::clean
-            return ''
+            return none
         case markdown-problem::parse-failure; message
-            return move message
+            throw ir-error; (location + ': ' + message)
         case markdown-problem::raw-html
-            return 'raw HTML is not allowed in prose'
+            throw ir-error; (location + ': raw HTML is not allowed in prose')
         case markdown-problem::heading
-            return 'use a section, not a Markdown heading'
+            throw ir-error; (location + ': use a section, not a Markdown heading')
         case markdown-problem::code
-            return 'use a grammar or illustrative example, not a prose code block'
+            throw ir-error; (location + ': use a grammar or illustrative example, not a prose code block')
         case markdown-problem::image
-            return 'use an image block, not Markdown image syntax'
+            throw ir-error; (location + ': use an image block, not Markdown image syntax')
         case markdown-problem::table
-            return 'use a table block, not a Markdown table'
+            throw ir-error; (location + ': use a table block, not a Markdown table')
         case markdown-problem::link
-            return 'unsafe Markdown URL or link to YAML source'
+            throw ir-error; (location + ': unsafe Markdown URL or link to YAML source')
         case markdown-problem::reference
-            return 'unsafe Markdown reference URL or link to YAML source'
+            throw ir-error; (location + ': unsafe Markdown reference URL or link to YAML source')
+
+function validate-markdown-policy none throws ir-error; source ref string, location string, allow-code bool, allow-blocks bool
+    # Native inspection walks borrowed mdast nodes in source traversal order.
+    # Retire this bridge when Terrane can inspect borrowed children and variant
+    # fields, including decoded URLs, without copying the tree.
+    inspection markdown-problem = rust
+        crate::markdown_policy::inspect_prose(source, allow_code, allow_blocks)
+    return require-clean-markdown; (move inspection), location
 
 function validate-markdown-prose none throws ir-error; source string, location string, allow-code bool = false
-    problem = markdown-problem-message; source, allow-code, false
-    if problem != ''
-        throw ir-error; (location + ': ' + problem)
-    return none
+    return validate-markdown-policy; source, location, allow-code, false
 
 function linked-prose string throws throwable; document ref semantic-document, record ref semantic-record, source string, validating bool = false, allow-code bool = false
     legacy = record.source-path.contains.end; '.md'

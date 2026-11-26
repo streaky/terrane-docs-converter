@@ -9,7 +9,8 @@ capabilities = ["filesystem", "process", "threads", "networking", "build"]
 docs-converter = "src"
 
 [rust-modules]
-# The Markdown AST traversal and HTML options require borrowed native types.
+# Retire when Terrane can walk borrowed mdast children and configure the same
+# parser constructs and validated-image HTML policy without a native adapter.
 markdown_policy = "native/markdown_policy.rs"
 
 [terrane-dependencies.streaky.template]

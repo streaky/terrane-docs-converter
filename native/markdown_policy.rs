@@ -11,6 +11,8 @@ fn options() -> markdown::ParseOptions {
 
 // Screen the decoded mdast URL in place; source string operations would copy
 // the URL and its components to perform the same ASCII checks.
+// Port this check when Terrane can trim, split and compare ASCII on borrowed
+// URL views instead of creating component strings.
 fn unsafe_url(url: &str) -> bool {
     let normalized = url.trim();
     if normalized.bytes().any(|b| b < 0x20 || b == 0x7f) || normalized.contains('\\') {
@@ -32,6 +34,8 @@ fn unsafe_url(url: &str) -> bool {
     })
 }
 
+// Keep inspection native until Terrane can walk borrowed mdast children in
+// order and read link and definition payloads without copying the tree.
 fn inspect(node: &Node, allow_code: bool, allow_blocks: bool) -> Option<MarkdownProblem> {
     match node {
         Node::Html(_) => return Some(MarkdownProblem::RawHtml),
@@ -87,6 +91,8 @@ pub fn html(source: &str) -> String {
 
 // Borrowed mdast child traversal and variant payload access keep the native
 // AST here. Only source-owned position records cross back to Terrane.
+// Port metadata extraction once Terrane can read borrowed mdast payloads and
+// byte positions and traverse children without copying the AST.
 pub fn ast_metadata(source: &str) -> MarkdownMetadata {
     fn reference_key(value: &str) -> String {
         value

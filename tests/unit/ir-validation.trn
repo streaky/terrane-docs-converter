@@ -69,6 +69,7 @@ function test-page-break-rejects-prose-and-nonstring-identity none throws test-f
 function test-diagram-requires-accessible-alt-and-source none throws test-failure;
     expect-ir-block-error; "type: diagram\nstyle: styles/editorial-light.yaml\nsource: diagrams/pipeline.yaml\n", '.alt'
     expect-ir-block-error; "type: diagram\nalt: \" \"\nstyle: styles/editorial-light.yaml\nsource: diagrams/pipeline.yaml\n", '.alt'
+    expect-ir-block-error; "type: diagram\nalt: \"\\u00a0\\u2003\"\nstyle: styles/editorial-light.yaml\nsource: diagrams/pipeline.yaml\n", '.alt'
     expect-ir-block-error; "type: diagram\nalt: A rendering pipeline\nstyle: styles/editorial-light.yaml\nsource: []\n", '.source'
     expect-ir-block-error; "type: diagram\nalt: A rendering pipeline\nstyle: styles/editorial-light.yaml\nsource: diagrams/pipeline.yaml\ndata: ignored\n", '.data'
     return none

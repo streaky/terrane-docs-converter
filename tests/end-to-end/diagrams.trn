@@ -102,7 +102,8 @@ function diagram-assets-problem string; output ref string, markdown ref string
             if data[index] != signature[index]
                 return 'invalid diagram PNG signature'
         # Check the published name independently of the production formatter.
-        # Importing core/random for a pure hash requires the entropy capability.
+        # /core/random consumes bytes and requires entropy even for a pure hash.
+        # Replace this test-side implementation when a capability-neutral SHA-256 API accepts borrowed bytes.
         expected string = rust
             use sha2::Digest;
             format!("{:x}.png", sha2::Sha256::digest(&data))
